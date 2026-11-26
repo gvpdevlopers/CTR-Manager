@@ -1,0 +1,79 @@
+
+name: Deploy CTR Manager
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ctr-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_API_URL: https://ctr.glowventures.org
+        run: npm run build
+
+      - name: Package deployment
+        run: |
+          mkdir -p release
+
+          tar -czf release/backend.tar.gz \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='node_modules' \
+            --exclude='.git' \
+            -C backend .
+
+          tar -czf release/frontend.tar.gz \
+            -C frontend/dist .
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CTR_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CTR_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/ctr_deploy
+          chmod 600 ~/.ssh/ctr_deploy
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload deployment packages
+        run: |
+          scp -i ~/.ssh/ctr_deploy \
+            release/backend.tar.gz \
+            release/frontend.tar.gz \
+            ctr-deploy@77.42.24.211:/var/lib/ctr-deploy/incoming/
+
+      - name: Execute deployment
+        run: |
+          ssh -i ~/.ssh/ctr_deploy \
+            ctr-deploy@77.42.24.211 \
+            "sudo /usr/local/sbin/deploy-ctr"
