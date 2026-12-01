@@ -1,10 +1,6 @@
 const QuoraAccount = require("../models/QuoraAccount");
 const { parse } = require("json2csv");
 
-function buildQuoraProfileUrl(username) {
-  return `https://www.quora.com/profile/${encodeURIComponent(username)}`;
-}
-
 // ✅ EMPLOYEE / ADMIN — CREATE SINGLE
 function normalizeQuoraProfileUrl(value) {
   try {
@@ -19,8 +15,10 @@ exports.createQuoraAccount = async (req, res) => {
     const { userId, name1, email1, password1, name2, email2, password2 } =
       req.body;
 
-    const profileUrl = req.body.profileUrl ? normalizeQuoraProfileUrl(req.body.profileUrl) : buildQuoraProfileUrl(name1);
-    if (!profileUrl) return res.status(400).json({ message: "Enter a valid HTTPS Quora profile URL." });
+    if (!userId || !name1 || !email1 || !password1) return res.status(400).json({ message: "User ID and first account details are required." });
+    if ([name2, email2, password2, req.body.profileUrl2].some(Boolean) && ![name2, email2, password2].every(value => typeof value === "string" && value.trim())) return res.status(400).json({ message: "Complete all second account details, or leave them empty." });
+    const profileUrl = req.body.profileUrl ? normalizeQuoraProfileUrl(req.body.profileUrl) : null;
+    if (req.body.profileUrl && !profileUrl) return res.status(400).json({ message: "Enter a valid HTTPS Quora profile URL." });
 
     const profileUrl2 = req.body.profileUrl2 ? normalizeQuoraProfileUrl(req.body.profileUrl2) : null;
     if (req.body.profileUrl2 && !profileUrl2) return res.status(400).json({ message: "Enter a valid second HTTPS Quora profile URL." });
@@ -89,7 +87,7 @@ exports.getAllQuoraAccounts = async (req, res) => {
 // ✅ EMPLOYEE / ADMIN — INLINE UPDATE
 exports.updateQuoraAccount = async (req, res) => {
   try {
-    const fields = ["userId", "name1", "email1", "password1", "name2", "email2", "password2", "profileUrl", "profileUrl2", "status", "resetBaseline"];
+    const fields = ["userId", "name1", "email1", "password1", "name2", "email2", "password2", "profileUrl", "profileUrl2", "status", "profileStatus1", "profileStatus2", "resetBaseline"];
     const updates = req.user?.role === "employee" ? Object.fromEntries(Object.entries(req.body).filter(([key]) => fields.includes(key))) : { ...req.body };
     const resetBaseline = updates.resetBaseline === true;
     delete updates.resetBaseline;

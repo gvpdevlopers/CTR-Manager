@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { REDDIT_CTR_ENABLED } from "../../config/platforms";
@@ -20,7 +20,7 @@ export default function EmployeeDashboard() {
       if (![instagram.data, reddit.data, quora.data, claims.data, redditClaims.data].every(Array.isArray)) throw new Error("Invalid response");
       const accountLists = { instagram: instagram.data, reddit: reddit.data, quora: quora.data };
       const marked = { instagram: new Set(), reddit: new Set(), quora: new Set() };
-      for (const claim of claims.data) if (marked[claim.platform] && claim.accountId) marked[claim.platform].add(String(claim.accountId));
+      for (const claim of claims.data) if (marked[claim.platform] && claim.accountId) { const id = String(claim.accountId); if (claim.platform === "quora") { const number = /profile_([12])$/.exec(claim.taskId || "")?.[1]; if (number) marked.quora.add(`${id}:${number}`); else { marked.quora.add(`${id}:1`); marked.quora.add(`${id}:2`); } } else marked[claim.platform].add(id); }
       for (const claim of redditClaims.data) { const id = claim.redditAccountId?._id || claim.redditAccountId; if (id) marked.reddit.add(String(id)); }
       setData({ accountLists, marked });
     } catch {
@@ -38,11 +38,11 @@ export default function EmployeeDashboard() {
       <section className="dashboard-panel"><div className="panel-heading"><div><h3>Today’s work</h3><p>Marked by the team; verification is separate. Not-working accounts are excluded from remaining.</p></div></div>
         <div className="employee-overview-platforms">{platforms.map(({ key, label }) => {
           const accounts = data.accountLists[key]; const ids = data.marked[key];
-          const available = accounts.filter(a => a.status !== "not_working");
-          const marked = accounts.filter(a => ids.has(String(a._id))).length;
-          const remaining = available.filter(a => !ids.has(String(a._id))).length;
+          const profiles = key === "quora" ? accounts.flatMap(a => [1, ...((a.name2 || a.email2 || a.profileUrl2) ? [2] : [])].map(n => ({ id: `${a._id}:${n}`, status: a[`profileStatus${n}`] || a.status }))) : accounts.map(a => ({ id: String(a._id), status: a.status }));
+          const marked = profiles.filter(a => ids.has(a.id)).length;
+          const remaining = profiles.filter(a => a.status !== "not_working" && !ids.has(a.id)).length;
           const enabled = key !== "reddit" || REDDIT_CTR_ENABLED;
-          return <Link className="employee-overview-platform" key={key} to={`/employee/${key}`}><span className={`platform-symbol platform-${key}`}>{label[0]}</span><span className="employee-overview-platform-name"><strong>{label}</strong><small>{accounts.length} accounts</small></span><span className="employee-overview-progress">{enabled ? <><strong>{marked} marked</strong><small>{remaining} remaining</small></> : <small>CTR paused</small>}</span><ArrowRight size={17} aria-hidden="true" /></Link>;
+          return <Link className="employee-overview-platform" key={key} to={`/employee/${key}`}><span className={`platform-symbol platform-${key}`}>{label[0]}</span><span className="employee-overview-platform-name"><strong>{label}</strong><small>{key === "quora" ? `${profiles.length} profiles` : `${accounts.length} accounts`}</small></span><span className="employee-overview-progress">{enabled ? <><strong>{marked} marked</strong><small>{remaining} remaining</small></> : <small>CTR paused</small>}</span><ArrowRight size={17} aria-hidden="true" /></Link>;
         })}</div>
       </section>
     </>}

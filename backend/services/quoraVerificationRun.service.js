@@ -7,7 +7,7 @@ const { getRecoveryTarget } = require("./verificationRun.service");
 async function runQuoraVerification({ businessDay = null, recoveryOnly = false } = {}) {
   const today = businessDay || businessDate();
   const { start, end } = claimDateRange(today);
-  const claims = await TaskExecution.find({ platform: "quora", taskId: "daily_ctr", taskDate: { $gte: start, $lt: end } }).select("accountId").lean();
+  const claims = await TaskExecution.find({ platform: "quora", taskId: { $in: ["daily_ctr", "daily_ctr_quora_profile_1", "daily_ctr_quora_profile_2"] }, taskDate: { $gte: start, $lt: end } }).select("accountId").lean();
   const ids = [...new Set(claims.map(claim => String(claim.accountId)))];
   const accounts = await QuoraAccount.find({ _id: { $in: ids }, verificationEnabled: { $ne: false } }).select("_id profileUrl profileUrl2").lean();
   const recoveryTarget = getRecoveryTarget();

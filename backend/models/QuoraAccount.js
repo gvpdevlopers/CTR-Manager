@@ -24,9 +24,12 @@ const quoraAccountSchema = new mongoose.Schema(
     password1: { type: String, required: true },
 
     // Second User
-    name2: { type: String, required: true },
-    email2: { type: String, required: true },
-    password2: { type: String, required: true },
+    name2: { type: String, default: "" },
+    email2: { type: String, default: "" },
+    password2: { type: String, default: "" },
+
+    profileStatus1: { type: String, enum: ["working", "suspicious", "not_working"], default: null },
+    profileStatus2: { type: String, enum: ["working", "suspicious", "not_working"], default: null },
 
     status: {
       type: String,

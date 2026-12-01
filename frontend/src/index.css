@@ -357,3 +357,14 @@
 .app-content .employee-copy-value { border:0; padding:2px 0; background:transparent; color:inherit; text-align:left; overflow-wrap:anywhere; cursor:copy; }
 .app-content .employee-copy-value:hover { text-decoration:underline; text-underline-offset:3px; }
 .employee-copy-value-wrap small { color:var(--muted); font-size:11px; }
+
+.quora-profile-table td { min-width:100px; }
+.account-sheet-page .quora-profile-table td:nth-child(2), .account-sheet-page .quora-profile-table td:nth-child(3) { min-width:320px; max-width:420px; }
+.quora-profile-card { display:grid; gap:9px; min-width:0; padding:6px 0; }
+.quora-profile-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.quora-profile-field { display:grid; grid-template-columns:75px minmax(0,1fr); gap:8px; align-items:start; }
+.quora-profile-field > span:first-child, .quora-profile-baseline, .quora-empty-profile, .quora-legacy-note { color:var(--muted); font-size:12px; }
+.quora-profile-baseline { display:grid; justify-items:start; gap:5px; }
+.quora-legacy-note { display:block; max-width:130px; margin-top:8px; }
+
+.reset-dialog #managed-full-name, .reset-dialog #managed-username, .reset-dialog #managed-current-password { width:100%; min-height:42px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }

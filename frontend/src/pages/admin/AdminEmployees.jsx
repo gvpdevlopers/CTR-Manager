@@ -1,4 +1,6 @@
+import EditUserDialog from "../../components/EditUserDialog";
 import ResetPasswordDialog from "../../components/ResetPasswordDialog";
+import { useAuth } from "../../contexts/AuthContext";
 import { useEffect, useState } from "react";
 import API from "../../services/api";
 import { Eye as EyeIcon, EyeOff as EyeSlashIcon, Trash2 as TrashIcon } from "lucide-react";
@@ -10,11 +12,13 @@ const inputClass =
   "dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-500";
 
 export default function AdminEmployees() {
+  const { user, logout, updateCachedProfile } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
 
   // modal + form
   const [showModal, setShowModal] = useState(false);
+  const [editUser, setEditUser] = useState(null);
   const [resetEmployee, setResetEmployee] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({
@@ -35,10 +39,10 @@ export default function AdminEmployees() {
   const fetchEmployees = async () => {
     try {
       setLoading(true);
-      const res = await API.get("/admin/employees");
+      const res = await API.get("/admin/users");
       setEmployees(res.data || []);
     } catch {
-      showToast("error", "Failed to fetch employees");
+      showToast("error", "Failed to fetch users");
     } finally {
       setLoading(false);
     }
@@ -79,10 +83,18 @@ export default function AdminEmployees() {
     }
   };
 
-  /* ================= RESET PASSWORD ================= */
   const resetPassword = async (id, newPassword) => {
     await API.put(`/admin/employees/${id}/reset-password`, { newPassword });
     showToast("success", "Password reset successful");
+  };
+  const saveUser = async (id, changes) => {
+    const { data } = await API.put(`/admin/users/${id}`, changes);
+    if (String(user?._id) === String(id)) {
+      if (data.passwordChanged) { logout(); return; }
+      updateCachedProfile(data.user);
+    }
+    showToast("success", "User updated successfully");
+    await fetchEmployees();
   };
 
   /* ================= DELETE ================= */
@@ -117,7 +129,7 @@ export default function AdminEmployees() {
       {/* HEADER */}
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Employees Management
+          User Management
         </h2>
 
         <button
@@ -145,6 +157,7 @@ export default function AdminEmployees() {
               <th className="p-3">Sr</th>
               <th>Full Name</th>
               <th>Username</th>
+              <th>Role</th>
               <th>Status</th>
               <th className="text-right p-3">Actions</th>
             </tr>
@@ -153,14 +166,14 @@ export default function AdminEmployees() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="5" className="text-center py-6">
+                <td colSpan="6" className="text-center py-6">
                   Loading...
                 </td>
               </tr>
             ) : employees.length === 0 ? (
               <tr>
-                <td colSpan="5" className="text-center py-6 text-gray-500">
-                  No employees found
+                <td colSpan="6" className="text-center py-6 text-gray-500">
+                  No users found
                 </td>
               </tr>
             ) : (
@@ -189,6 +202,7 @@ export default function AdminEmployees() {
                     {emp.username}
                   </td>
 
+                  <td className="capitalize">{emp.role}</td>
                   <td>
                     <span
                       className={`px-2 py-1 rounded text-xs
@@ -203,30 +217,25 @@ export default function AdminEmployees() {
                   </td>
 
                   <td className="text-right space-x-2 p-3">
-                    <button
+                    {emp.role === "employee" && <button
                       onClick={() => toggleStatus(emp._id)}
                       className="border px-3 py-1 rounded text-blue-600 border-blue-600 hover:bg-blue-50
                         dark:text-blue-400 dark:border-blue-400 dark:hover:bg-blue-500/10"
                     >
                       {emp.isActive ? "Deactivate" : "Activate"}
-                    </button>
+                    </button>}
 
-                    <button
-                      onClick={() => setResetEmployee(emp)}
-                      className="border px-3 py-1 rounded text-orange-600 border-orange-600 hover:bg-orange-50
-                        dark:text-orange-400 dark:border-orange-400 dark:hover:bg-orange-500/10"
-                    >
-                      Reset Password
-                    </button>
+                    {emp.role === "employee" && <button type="button" onClick={() => setResetEmployee(emp)} className="border px-3 py-1 rounded text-orange-600 border-orange-600 dark:text-orange-400 dark:border-orange-400">Reset password</button>}
+                    <button type="button" onClick={() => setEditUser(emp)} className="border px-3 py-1 rounded text-blue-600 border-blue-600 dark:text-blue-400 dark:border-blue-400">Edit user</button>
 
-                    <button
+                    {emp.role === "employee" && <button
                       onClick={() => deleteEmployee(emp._id, emp.fullName)}
                       className="border px-2 py-1 rounded text-red-600 border-red-600 hover:bg-red-50
                         dark:text-red-400 dark:border-red-400 dark:hover:bg-red-500/10"
                       title="Delete Employee"
                     >
                       <TrashIcon className="h-4 w-4 inline" />
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))
@@ -236,6 +245,7 @@ export default function AdminEmployees() {
       </div>
 
       {resetEmployee && <ResetPasswordDialog employee={resetEmployee} onClose={() => setResetEmployee(null)} onSubmit={resetPassword} />}
+      {editUser && <EditUserDialog user={editUser} onClose={() => setEditUser(null)} onSubmit={saveUser} />}
 
       {/* MODAL */}
       {showModal && (

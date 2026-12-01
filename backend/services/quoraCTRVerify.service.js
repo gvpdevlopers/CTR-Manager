@@ -38,17 +38,20 @@ async function verifyQuoraCTR(quoraAccountId, date) {
   if (!account) throw new Error("QuoraAccount not found");
   if (account.verificationEnabled === false) return null;
   const { start, end } = claimDateRange(date);
-  const claim = await TaskExecution.findOne({ accountId: account._id, platform: "quora", taskDate: { $gte: start, $lt: end } });
-  if (!claim) return null;
+  const claims = {};
+  for (const number of [1, 2]) claims[`profile${number}`] = await TaskExecution.findOne({ accountId: account._id, platform: "quora", taskId: `daily_ctr_quora_profile_${number}`, taskDate: { $gte: start, $lt: end } });
+  const legacyClaim = await TaskExecution.findOne({ accountId: account._id, platform: "quora", taskId: "daily_ctr", taskDate: { $gte: start, $lt: end } });
+  if (legacyClaim) { claims.profile1 ||= legacyClaim; if (account.name2 || account.email2 || account.profileUrl2) claims.profile2 ||= legacyClaim; }
+  if (!claims.profile1 && !claims.profile2) return null;
+  const claim = claims.profile1 || claims.profile2;
   let check = await QuoraCTRCheck.findOne({ quoraAccountId: account._id, date });
-  const selected = profiles.filter(config => config.key === "profile1" || account[config.url]);
+  const selected = profiles.filter(config => claims[config.key]);
   const recoveryTarget = getRecoveryTarget();
   if (recoveryTarget) selected.sort((a, b) => Number(account[b.url] === recoveryTarget) - Number(account[a.url] === recoveryTarget));
-  const results = { ...(check?.profileResults || {}) };
-  // Legacy completed single-profile checks remain valid after adding a second URL.
-  if (!results.profile1 && check?.metadata?.verifiedAt && ["done", "suspicious", "not_done"].includes(check.status) && (!account.baselineCapturedAt || new Date(account.baselineCapturedAt) <= new Date(check.metadata.verifiedAt))) {
-    results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
-  }
+  // Keep the old row-level result as history, without assigning it to either new claim.
+  const legacySnapshot = check && check.claimMode !== "profile" ? { status: check.status, employeeId: check.employeeId, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata, profileResults: check.profileResults } : check?.legacySnapshot;
+  const results = check?.claimMode === "profile" || legacyClaim ? { ...(check?.profileResults || {}) } : {};
+  if (legacyClaim && !results.profile1 && check?.metadata?.verifiedAt && ["done", "suspicious", "not_done"].includes(check.status)) results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
   for (const config of selected) {
     let result = results[config.key];
     if (result?.url !== account[config.url]) result = null;
@@ -75,15 +78,17 @@ async function verifyQuoraCTR(quoraAccountId, date) {
         result = { url: account[config.url], status: count === 3 ? "done" : count === 2 ? "suspicious" : "not_done", actual: { followingBefore: baseline[0], followingAfter: values[0], followingDelta: deltas[0], answersBefore: baseline[1], answersAfter: values[1], answersDelta: deltas[1], newAnswersCount: deltas[1], questionsBefore: baseline[2], questionsAfter: values[2], questionsDelta: deltas[2] }, activityMeta, metadata: { apifyRunId: observation.runId, verifiedAt: now } };
       }
     }
+    result = { ...result, employeeId: claims[config.key].employeeId, markedAt: claims[config.key].markedDoneAt };
     results[config.key] = result;
     // Persist the checkpoint before advancing the corresponding baseline or starting the next actor.
-    check = await QuoraCTRCheck.findOneAndUpdate({ quoraAccountId: account._id, date }, { $set: { quoraAccountId: account._id, employeeId: claim.employeeId, date, status: "pending", [`profileResults.${config.key}`]: result } }, { upsert: true, new: true });
+    check = await QuoraCTRCheck.findOneAndUpdate({ quoraAccountId: account._id, date }, { $set: { quoraAccountId: account._id, employeeId: claim.employeeId, date, status: "pending", claimMode: "profile", ...(legacySnapshot ? { legacySnapshot } : {}), [`profileResults.${config.key}`]: result } }, { upsert: true, new: true });
     await advanceBaseline(account, config, result);
   }
-  const status = overallStatus(selected.map(config => results[config.key]));
+  const required = profiles.filter(config => config.key === "profile1" || account.name2 || account.email2 || account[config.url]);
+  const status = overallStatus(required.map(config => claims[config.key] && results[config.key] ? results[config.key] : { status: "pending" }));
   const first = results.profile1;
   const errors = selected.map(config => results[config.key]?.metadata?.error && `${config.key === "profile1" ? "Profile 1" : "Profile 2"}: ${results[config.key].metadata.error}`).filter(Boolean);
-  const set = { quoraAccountId: account._id, employeeId: claim.employeeId, date, profileResults: results, status, metadata: errors.length ? { error: errors.join("; "), attemptedAt: new Date() } : { verifiedAt: new Date() } };
+  const set = { quoraAccountId: account._id, employeeId: claim.employeeId, date, claimMode: "profile", ...(legacySnapshot ? { legacySnapshot } : {}), profileResults: results, status, metadata: errors.length ? { error: errors.join("; "), attemptedAt: new Date() } : { verifiedAt: new Date() } };
   if (first?.actual) set.actual = first.actual;
   if (first?.activityMeta) set.activityMeta = first.activityMeta;
   return QuoraCTRCheck.findOneAndUpdate({ quoraAccountId: account._id, date }, { $set: set }, { upsert: true, new: true });

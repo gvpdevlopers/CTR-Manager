@@ -95,6 +95,14 @@ export const AuthProvider = ({ children }) => {
   }
 };
 
+  const updateCachedProfile = (profile) => {
+    setUser((current) => {
+      const next = { ...current, fullName: profile.fullName, username: profile.username };
+      localStorage.setItem("user", JSON.stringify(next));
+      return next;
+    });
+  };
+
   /* ============================
      LOGOUT
   ============================ */
@@ -115,6 +123,7 @@ export const AuthProvider = ({ children }) => {
         token,
         login,
         logout,
+        updateCachedProfile,
         loading,
         isAuthenticated: !!token,
         isAdmin: user?.role === "admin",

@@ -33,7 +33,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
         <summary className="nav-label nav-section-toggle"><CircleGauge size={14}/> CTR MONITORING <ChevronDown className="nav-section-chevron" size={15}/></summary>
         {platforms.filter(([key]) => isVisiblePlatform(key) && (key !== "reddit" || REDDIT_CTR_ENABLED)).map(([key,name]) => platformLink(key, name, true))}
       </details>}
-      {admin && link(`${root}/employees`, "Employees", <Users size={18}/>)}
+      {admin && link(`${root}/employees`, "Users", <Users size={18}/>)}
       {link(`${root}/add-accounts`, "Add accounts", <UserPlus size={18}/>)}
       <details className="nav-section" open>
         <summary className="nav-label nav-section-toggle"><Database size={14}/> PLATFORM ACCOUNTS <ChevronDown className="nav-section-chevron" size={15}/></summary>

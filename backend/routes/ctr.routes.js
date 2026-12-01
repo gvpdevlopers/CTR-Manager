@@ -13,7 +13,7 @@ const router = express.Router();
 ========================= */
 router.post("/mark-done", protect, async (req, res) => {
   try {
-    const { accountId, platform } = req.body;
+    const { accountId, platform, profile } = req.body;
     const employeeId = req.user._id;
     console.log("CTR MARK DONE BODY:", req.body);
 
@@ -32,7 +32,7 @@ router.post("/mark-done", protect, async (req, res) => {
 
 
     if (["instagram", "quora"].includes(platform)) {
-      const claim = await markSharedClaim({ accountId, platform, employeeId });
+      const claim = await markSharedClaim({ accountId, platform, employeeId, profile });
       return res.json({ success: true, markedBy: claim.employeeId });
     }
 
@@ -127,9 +127,9 @@ router.get("/today", protect, async (req, res) => {
         { platform: { $in: ["instagram", "quora"] } },
         { employeeId: req.user._id, platform: { $nin: ["instagram", "quora"] } },
       ],
-      taskId: "daily_ctr",
+      taskId: { $in: ["daily_ctr", "daily_ctr_quora_profile_1", "daily_ctr_quora_profile_2"] },
       taskDate: { $gte: start, $lt: end },
-    }).select("accountId platform employeeId markedDoneAt")
+    }).select("accountId platform employeeId markedDoneAt taskId")
       .populate("employeeId", "fullName username")
       .sort({ markedDoneAt: 1, _id: 1 });
 

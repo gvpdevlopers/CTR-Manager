@@ -220,21 +220,21 @@ export default function AdminAddAccounts() {
               name="name2"
               value={form.name2 || ""}
               onChange={handleChange}
-              placeholder="Name 2"
+              placeholder={platform === "quora" ? "Name 2 (optional)" : "Name 2"}
               className={inputClass}
             />
             <input
               name="email2"
               value={form.email2 || ""}
               onChange={handleChange}
-              placeholder="Email 2"
+              placeholder={platform === "quora" ? "Email 2 (optional)" : "Email 2"}
               className={inputClass}
             />
             <input
               name="password2"
               value={form.password2 || ""}
               onChange={handleChange}
-              placeholder="Password 2"
+              placeholder={platform === "quora" ? "Password 2 (optional)" : "Password 2"}
               className={inputClass}
             />
           </>

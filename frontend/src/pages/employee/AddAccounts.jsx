@@ -207,21 +207,21 @@ export default function AddAccounts() {
             />
             <input
               name="name2"
-              placeholder="Name 2"
+              placeholder={platform === "quora" ? "Name 2 (optional)" : "Name 2"}
               className={inputClass}
               onChange={handleChange}
               value={form.name2 || ""}
             />
             <input
               name="email2"
-              placeholder="Email 2"
+              placeholder={platform === "quora" ? "Email 2 (optional)" : "Email 2"}
               className={inputClass}
               onChange={handleChange}
               value={form.email2 || ""}
             />
             <input
               name="password2"
-              placeholder="Password 2"
+              placeholder={platform === "quora" ? "Password 2 (optional)" : "Password 2"}
               className={inputClass}
               onChange={handleChange}
               value={form.password2 || ""}

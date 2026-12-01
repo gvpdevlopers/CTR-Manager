@@ -5,6 +5,8 @@ const {
   resetEmployeePassword,
   deleteEmployee,
   createEmployee,
+  getManagedUsers,
+  updateManagedUser,
 } = require("../controllers/adminController");
 
 const { protect, isAdmin } = require("../middlewares/authMiddleware");
@@ -12,6 +14,8 @@ const { protect, isAdmin } = require("../middlewares/authMiddleware");
 const router = express.Router();
 
 //  Admin only routes
+router.get("/users", protect, isAdmin, getManagedUsers);
+router.put("/users/:id", protect, isAdmin, updateManagedUser);
 
 router.post("/employees", protect, isAdmin, createEmployee);
 

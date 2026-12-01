@@ -181,7 +181,7 @@ export default function QuoraCTR() {
         <table className="min-w-full text-sm">
           <thead className="bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-100">
             <tr>
-              <th className="px-4 py-3">#</th>
+              <th className="px-4 py-3">Profile</th>
               <th className="px-4 py-3">User ID</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-center">Following (24h)</th>
@@ -210,12 +210,12 @@ export default function QuoraCTR() {
                 </td>
               </tr>
             ) : (
-              filteredRows.map((row, index) => (
+              filteredRows.map((row) => (
                 <tr
                   key={row._id}
                   className="hover:bg-gray-100 dark:hover:bg-gray-800/60"
                 >
-                  <td className="px-4 py-3">{index + 1}</td>
+                  <td className="px-4 py-3">{row.profile || "Legacy"}</td>
                   <td className="px-4 py-3 font-medium">{row.userId}</td>
                   <td className="px-4 py-3">
                     <span

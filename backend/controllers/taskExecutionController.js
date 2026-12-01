@@ -4,10 +4,10 @@ const { markSharedClaim } = require("../services/dailyClaim.service");
 
 exports.markTaskDone = async (req, res) => {
   try {
-    const { accountId, platform = "instagram" } = req.body;
+    const { accountId, platform = "instagram", profile } = req.body;
     const employeeId = req.user._id;
     if (["instagram", "quora"].includes(platform)) {
-      const claim = await markSharedClaim({ accountId, platform, employeeId });
+      const claim = await markSharedClaim({ accountId, platform, employeeId, profile });
       return res.json({ success: true, markedBy: claim.employeeId });
     }
 

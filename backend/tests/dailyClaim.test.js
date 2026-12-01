@@ -34,3 +34,38 @@ test("existing claim retains its original employee", async (t) => {
 test("invalid input is rejected", async () => {
   await assert.rejects(markSharedClaim({ accountId: "invalid", platform: "instagram", employeeId: "employee" }), { status: 400 });
 });
+
+test("Quora profile claims are separate and converge per profile", async t => {
+  const QuoraAccount = require("../models/QuoraAccount");
+  t.mock.method(QuoraAccount, "exists", async () => true);
+  t.mock.method(QuoraAccount, "findById", () => ({ lean: async () => ({ name1: "One", name2: "Two", status: "working" }) }));
+  t.mock.method(TaskExecution, "findOne", () => ({ sort: async () => null }));
+  const saved = new Map();
+  t.mock.method(TaskExecution, "findOneAndUpdate", async (query, update) => { const key = String(query._id); if (!saved.has(key)) saved.set(key, update.$setOnInsert); return saved.get(key); });
+  const first = await markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 1 });
+  const second = await markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 2 });
+  await markSharedClaim({ accountId, platform: "quora", employeeId: "other", profile: 1 });
+  assert.equal(saved.size, 2);
+  assert.notEqual(first.taskId, second.taskId);
+  assert.equal(first.employeeId, "employee");
+});
+
+test("a blocked Quora profile does not prevent claiming the other profile", async t => {
+  const QuoraAccount = require("../models/QuoraAccount");
+  t.mock.method(QuoraAccount, "exists", async () => true);
+  t.mock.method(QuoraAccount, "findById", () => ({ lean: async () => ({ name1: "One", name2: "Two", status: "working", profileStatus1: "not_working", profileStatus2: "working" }) }));
+  t.mock.method(TaskExecution, "findOne", () => ({ sort: async () => null }));
+  t.mock.method(TaskExecution, "findOneAndUpdate", async (_q, update) => update.$setOnInsert);
+  await assert.rejects(markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 1 }), { status: 409 });
+  assert.equal((await markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 2 })).taskId, "daily_ctr_quora_profile_2");
+});
+
+test("legacy Quora row claim is returned for either profile", async t => {
+  const QuoraAccount = require("../models/QuoraAccount");
+  t.mock.method(QuoraAccount, "exists", async () => true);
+  t.mock.method(QuoraAccount, "findById", () => ({ lean: async () => ({ name1: "One", name2: "Two", status: "working" }) }));
+  const legacy = { taskId: "daily_ctr", employeeId: "first" };
+  t.mock.method(TaskExecution, "findOne", query => ({ sort: async () => query.taskId === "daily_ctr" ? legacy : null }));
+  assert.equal((await markSharedClaim({ accountId, platform: "quora", employeeId: "other", profile: 1 })).employeeId, "first");
+  assert.equal((await markSharedClaim({ accountId, platform: "quora", employeeId: "other", profile: 2 })).employeeId, "first");
+});

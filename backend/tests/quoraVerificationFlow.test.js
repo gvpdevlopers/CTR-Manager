@@ -90,3 +90,22 @@ test("a saved observation repairs an interrupted baseline update without rerunni
   assert.equal(account.baseline2Following, 10);
   delete require.cache[servicePath];
  });
+
+test("verifies only the marked Quora profile", async t => {
+  const account = { _id: "account", profileUrl: "https://www.quora.com/profile/One", profileUrl2: "https://www.quora.com/profile/Two", name2: "Two", baselineCapturedAt: new Date(), baseline2CapturedAt: new Date(), baselineFollowing: 1, baselineAnswers: 2, baselineQuestions: 3, baseline2Following: 10, baseline2Answers: 20, baseline2Questions: 30 };
+  t.mock.method(accountModel, "findById", async () => account);
+  t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));
+  t.mock.method(executionModel, "findOne", async query => query.taskId.endsWith("_2") ? { employeeId: "employee" } : null);
+  t.mock.method(checkModel, "findOne", query => query.date && typeof query.date === "object" ? { sort: async () => null } : Promise.resolve(null));
+  let written;
+  t.mock.method(checkModel, "findOneAndUpdate", async (_filter, update) => { written = update.$set; return written; });
+  const calls = [];
+  t.mock.method(apify, "fetchQuoraProfileData", async url => { calls.push(url); return { success: true, following: 11, answers: 21, questions: 31 }; });
+  delete require.cache[servicePath];
+  await require(servicePath).verifyQuoraCTR("account", "2026-11-19");
+  assert.deepEqual(calls, [account.profileUrl2]);
+  assert.equal(written.profileResults.profile2.status, "done");
+  assert.equal(written.status, "pending");
+  assert.equal(account.baselineFollowing, 1);
+  delete require.cache[servicePath];
+});
