@@ -55,6 +55,12 @@ const quoraAccountSchema = new mongoose.Schema(
       default: null,
     },
 
+    profileUrl2: { type: String, trim: true, default: null },
+    baseline2Following: { type: Number, default: null },
+    baseline2Answers: { type: Number, default: null },
+    baseline2Questions: { type: Number, default: null },
+    baseline2CapturedAt: { type: Date, default: null },
+
     username: {
       type: String,
       trim: true,

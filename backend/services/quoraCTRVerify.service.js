@@ -4,268 +4,88 @@ const QuoraCTRCheck = require("../models/QuoraCTRCheck");
 const TaskExecution = require("../models/TaskExecution");
 const { fetchQuoraProfileData } = require("./quoraApify.service");
 const { shouldVerify } = require("./verificationEligibility");
-const { getRecoveryObservedAt } = require("./verificationRun.service");
+const { getRecoveryObservedAt, getRecoveryTarget } = require("./verificationRun.service");
+
+const profiles = [
+  { key: "profile1", url: "profileUrl", following: "baselineFollowing", answers: "baselineAnswers", questions: "baselineQuestions", captured: "baselineCapturedAt" },
+  { key: "profile2", url: "profileUrl2", following: "baseline2Following", answers: "baseline2Answers", questions: "baseline2Questions", captured: "baseline2CapturedAt" },
+];
+
+// Each successful profile observation is saved before its baseline advances.
+async function advanceBaseline(account, config, result) {
+  const actual = result?.actual;
+  const before = [actual?.followingBefore, actual?.answersBefore, actual?.questionsBefore];
+  const after = [actual?.followingAfter, actual?.answersAfter, actual?.questionsAfter];
+  if (!result?.metadata?.verifiedAt || !before.every(Number.isFinite) || !after.every(Number.isFinite)) return;
+  const updated = await QuoraAccount.updateOne(
+    { _id: account._id, [config.url]: result.url, [config.following]: before[0], [config.answers]: before[1], [config.questions]: before[2], [config.captured]: account[config.captured] },
+    { $set: { [config.following]: after[0], [config.answers]: after[1], [config.questions]: after[2], [config.captured]: result.metadata.verifiedAt, lastCheckedAt: result.metadata.verifiedAt } }
+  );
+  if (updated?.modifiedCount) Object.assign(account, { [config.following]: after[0], [config.answers]: after[1], [config.questions]: after[2], [config.captured]: result.metadata.verifiedAt });
+}
+
+function overallStatus(results) {
+  const states = results.map(result => result.status);
+  if (states.includes("unavailable")) return "unavailable";
+  if (states.includes("pending")) return "pending";
+  if (states.every(state => state === "done")) return "done";
+  if (states.length === 1) return states[0];
+  return states.some(state => state === "done" || state === "suspicious") ? "suspicious" : "not_done";
+}
 
 async function verifyQuoraCTR(quoraAccountId, date) {
-  console.log("──────────────────────────────────────");
-  console.log("⏳ Starting Quora CTR verification");
-  console.log("🚀 verifyQuoraCTR CALLED", quoraAccountId, date);
-
   const account = await QuoraAccount.findById(quoraAccountId);
-  console.log("DEBUG: account =", !!account);
-
   if (!account) throw new Error("QuoraAccount not found");
-
-  console.log("DEBUG: verificationEnabled =", account.verificationEnabled);
   if (account.verificationEnabled === false) return null;
-
-  const existing = await QuoraCTRCheck.findOne({
-    quoraAccountId: account._id,
-    date,
-  });
-
-  if (!shouldVerify(existing)) {
-    // A crash can occur after saving the daily result but before advancing the
-    // account baseline. Repair only when the old baseline still matches the
-    // values used for that result; never overwrite a newer/profile reset.
-    const actual = existing?.actual;
-    const before = [actual?.followingBefore, actual?.answersBefore, actual?.questionsBefore];
-    const after = [actual?.followingAfter, actual?.answersAfter, actual?.questionsAfter];
-    if (existing?.metadata?.verifiedAt && account.baselineCapturedAt &&
-        before.every(Number.isFinite) && after.every(Number.isFinite) &&
-        account.baselineFollowing === before[0] && account.baselineAnswers === before[1] && account.baselineQuestions === before[2]) {
-      await QuoraAccount.updateOne(
-        { _id: account._id, profileUrl: account.profileUrl, baselineFollowing: before[0], baselineAnswers: before[1], baselineQuestions: before[2], baselineCapturedAt: account.baselineCapturedAt },
-        { $set: { baselineFollowing: after[0], baselineAnswers: after[1], baselineQuestions: after[2], baselineCapturedAt: existing.metadata.verifiedAt, lastCheckedAt: existing.metadata.verifiedAt } }
-      );
-    }
-    console.log("Quora observation already completed or retry is cooling down");
-    return existing;
-  }
-
-  console.log("🔎 Account:", account.userId);
-
   const { start, end } = claimDateRange(date);
-
-  const taskExecution = await TaskExecution.findOne({
-    accountId: account._id,
-    platform: "quora",
-    taskDate: { $gte: start, $lt: end },
-  });
-
-  console.log("DEBUG: taskExecution =", !!taskExecution);
-
-  // 1️⃣ Employee did not mark CTR
-  if (!taskExecution) {
-    console.log("DEBUG EXIT → no taskExecution");
-    return null;
+  const claim = await TaskExecution.findOne({ accountId: account._id, platform: "quora", taskDate: { $gte: start, $lt: end } });
+  if (!claim) return null;
+  let check = await QuoraCTRCheck.findOne({ quoraAccountId: account._id, date });
+  const selected = profiles.filter(config => config.key === "profile1" || account[config.url]);
+  const recoveryTarget = getRecoveryTarget();
+  if (recoveryTarget) selected.sort((a, b) => Number(account[b.url] === recoveryTarget) - Number(account[a.url] === recoveryTarget));
+  const results = { ...(check?.profileResults || {}) };
+  // Legacy completed single-profile checks remain valid after adding a second URL.
+  if (!results.profile1 && check?.metadata?.verifiedAt && ["done", "suspicious", "not_done"].includes(check.status) && (!account.baselineCapturedAt || new Date(account.baselineCapturedAt) <= new Date(check.metadata.verifiedAt))) {
+    results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
   }
-
-  const recoveredAt = getRecoveryObservedAt(account.profileUrl);
-  if (recoveredAt && account.baselineCapturedAt && new Date(account.baselineCapturedAt) > recoveredAt) {
-    return await QuoraCTRCheck.findOneAndUpdate(
-      { quoraAccountId: account._id, date },
-      { $set: { quoraAccountId: account._id, employeeId: taskExecution.employeeId, date, status: "unavailable", metadata: { error: "A newer baseline exists; review the interrupted result manually", attemptedAt: new Date() } } },
-      { upsert: true, new: true }
-    );
+  for (const config of selected) {
+    let result = results[config.key];
+    if (result?.url !== account[config.url]) result = null;
+    if (result && !shouldVerify(result)) { await advanceBaseline(account, config, result); results[config.key] = result; continue; }
+    const baseline = [account[config.following], account[config.answers], account[config.questions]];
+    const recoveredAt = getRecoveryObservedAt(account[config.url]);
+    if (!account[config.url] || !baseline.every(Number.isFinite) || !account[config.captured]) {
+      result = { url: account[config.url], status: "pending", metadata: { error: "Profile URL or baseline not captured" } };
+    } else if (recoveredAt && new Date(account[config.captured]) > recoveredAt) {
+      result = { url: account[config.url], status: "unavailable", metadata: { error: "A newer baseline exists; review the interrupted result manually", attemptedAt: new Date() } };
+    } else {
+      const observation = await fetchQuoraProfileData(account[config.url]);
+      const values = [observation.following, observation.answers, observation.questions];
+      if (!observation.success || !values.every(Number.isFinite) || (values.every(value => value === 0) && baseline.some(value => value > 0))) {
+        result = { url: account[config.url], status: "unavailable", metadata: { error: observation.error || "Scraper returned incomplete or zeroed metrics", apifyRunId: observation.runId, attemptedAt: new Date() } };
+      } else {
+        const now = recoveredAt || new Date();
+        const deltas = values.map((value, index) => Math.max(0, value - baseline[index]));
+        const path = config.key === "profile1" ? "activityMeta.questionsValidTill" : "profileResults.profile2.activityMeta.questionsValidTill";
+        const previous = await QuoraCTRCheck.findOne({ quoraAccountId: account._id, date: { $lt: date }, [path]: { $gt: now } }).sort({ date: -1 });
+        const previousUntil = config.key === "profile1" ? previous?.activityMeta?.questionsValidTill : previous?.profileResults?.profile2?.activityMeta?.questionsValidTill;
+        const activityMeta = { followingValidTill: deltas[0] > 0 ? new Date(now.getTime() + 86400000) : null, answersValidTill: deltas[1] > 0 ? new Date(now.getTime() + 86400000) : null, questionsValidTill: deltas[2] > 0 ? new Date(now.getTime() + 15 * 86400000) : previousUntil || null };
+        const count = Object.values(activityMeta).filter(value => value && new Date(value) > now).length;
+        result = { url: account[config.url], status: count === 3 ? "done" : count === 2 ? "suspicious" : "not_done", actual: { followingBefore: baseline[0], followingAfter: values[0], followingDelta: deltas[0], answersBefore: baseline[1], answersAfter: values[1], answersDelta: deltas[1], newAnswersCount: deltas[1], questionsBefore: baseline[2], questionsAfter: values[2], questionsDelta: deltas[2] }, activityMeta, metadata: { apifyRunId: observation.runId, verifiedAt: now } };
+      }
+    }
+    results[config.key] = result;
+    // Persist the checkpoint before advancing the corresponding baseline or starting the next actor.
+    check = await QuoraCTRCheck.findOneAndUpdate({ quoraAccountId: account._id, date }, { $set: { quoraAccountId: account._id, employeeId: claim.employeeId, date, status: "pending", [`profileResults.${config.key}`]: result } }, { upsert: true, new: true });
+    await advanceBaseline(account, config, result);
   }
-
-  console.log("DEBUG: baseline =", {
-    following: account.baselineFollowing,
-    answers: account.baselineAnswers,
-    questions: account.baselineQuestions,
-  });
-
-  // 2️⃣ Baseline missing
-  if (
-    account.baselineFollowing == null ||
-    account.baselineAnswers == null ||
-    account.baselineQuestions == null
-  ) {
-    console.log("DEBUG EXIT → baseline missing");
-    return await QuoraCTRCheck.findOneAndUpdate(
-      { quoraAccountId: account._id, date },
-      {
-        $set: {
-          quoraAccountId: account._id,
-          employeeId: account.ownerEmployeeId,
-          date,
-          status: "pending",
-          metadata: { error: "Baseline not captured" },
-        },
-      },
-      { upsert: true, new: true }
-    );
-  }
-
-  console.log("DEBUG → calling Apify");
-  const apifyResult = await fetchQuoraProfileData(account.profileUrl);
-  console.log("DEBUG: apifyResult =", apifyResult);
-
-  // 3️⃣ Apify failed
-  if (!apifyResult.success) {
-    console.log("DEBUG EXIT → apify failed");
-    return await QuoraCTRCheck.findOneAndUpdate(
-      { quoraAccountId: account._id, date },
-      {
-        $set: {
-          quoraAccountId: account._id,
-          employeeId: taskExecution.employeeId,
-          date,
-          status: "unavailable",
-          metadata: { error: apifyResult.error, attemptedAt: new Date() },
-        },
-      },
-      { upsert: true, new: true }
-    );
-  }
-
-  const { following, answers, questions, runId } = apifyResult;
-
-  // 4️⃣ Defensive: reject silent zero results
-  if (
-    following === 0 &&
-    answers === 0 &&
-    questions === 0 &&
-    (account.baselineFollowing > 0 ||
-      account.baselineAnswers > 0 ||
-      account.baselineQuestions > 0)
-  ) {
-    console.log("🚨 Apify returned all zeros — skipping write");
-    return await QuoraCTRCheck.findOneAndUpdate(
-      { quoraAccountId: account._id, date },
-      {
-        $set: {
-          quoraAccountId: account._id,
-          employeeId: taskExecution.employeeId,
-          date,
-          status: "unavailable",
-          metadata: {
-            apifyRunId: runId,
-            error: "Apify returned zeroed metrics",
-            attemptedAt: new Date(),
-          },
-        },
-      },
-      { upsert: true, new: true }
-    );
-  }
-
-  console.log("DEBUG → apify success");
-
-  const answersDelta = Math.max(0, answers - account.baselineAnswers);
-  const followingDelta = Math.max(0, following - account.baselineFollowing);
-  const questionsDelta = Math.max(0, questions - account.baselineQuestions);
-
-  // ============ 🔹 15-DAY RULE + 3-CONDITION LOGIC 🔹 ============
-
-  const now = recoveredAt || new Date();
-
-let followingValidTill = null;
-let answersValidTill = null;
-let questionsValidTill = null;
-const previousQuestionObservation = await QuoraCTRCheck.findOne({
-  quoraAccountId: account._id,
-  date: { $lt: date },
-  "activityMeta.questionsValidTill": { $gt: now },
-}).sort({ date: -1 });
-if (previousQuestionObservation) {
-  questionsValidTill = previousQuestionObservation.activityMeta.questionsValidTill;
+  const status = overallStatus(selected.map(config => results[config.key]));
+  const first = results.profile1;
+  const errors = selected.map(config => results[config.key]?.metadata?.error && `${config.key === "profile1" ? "Profile 1" : "Profile 2"}: ${results[config.key].metadata.error}`).filter(Boolean);
+  const set = { quoraAccountId: account._id, employeeId: claim.employeeId, date, profileResults: results, status, metadata: errors.length ? { error: errors.join("; "), attemptedAt: new Date() } : { verifiedAt: new Date() } };
+  if (first?.actual) set.actual = first.actual;
+  if (first?.activityMeta) set.activityMeta = first.activityMeta;
+  return QuoraCTRCheck.findOneAndUpdate({ quoraAccountId: account._id, date }, { $set: set }, { upsert: true, new: true });
 }
-
-// Following → 24 hours
-if (followingDelta > 0) {
-  followingValidTill = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-}
-
-// Answers → 24 hours
-if (answersDelta > 0) {
-  answersValidTill = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-}
-
-// Questions → 15 days
-if (questionsDelta > 0) {
-  questionsValidTill = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
-}
-
- const answersDone =
-  answersValidTill && answersValidTill > now;
-
-const followingDone =
-  followingValidTill && followingValidTill > now;
-
-const questionsDone =
-  questionsValidTill && questionsValidTill > now;
-
-const trueCount =
-  (answersDone ? 1 : 0) +
-  (followingDone ? 1 : 0) +
-  (questionsDone ? 1 : 0);
-
-  // ============ 🔹 WRITE CTR RECORD (UPSERT) 🔹 ============
-let status = "not_done";
-
-if (trueCount === 3) {
-  status = "done";
-} else if (trueCount === 2) {
-  status = "suspicious";
-}
-
-
-  const ctrCheck = await QuoraCTRCheck.findOneAndUpdate(
-    { quoraAccountId: account._id, date },
-    {
-      $set: {
-        quoraAccountId: account._id,
-        employeeId: taskExecution.employeeId,
-        date,
-        expected: {
-  minAnswers24h: 1,
-  following24h: true,
-  questionFrequencyDays: 15,
-},
-        actual: {
-          answersBefore: account.baselineAnswers,
-          answersAfter: answers,
-          newAnswersCount: answersDelta,
-          upvotesDelta: 0,
-
-          followingBefore: account.baselineFollowing,
-          followingAfter: following,
-          followingDelta,
-
-          questionsBefore: account.baselineQuestions,
-          questionsAfter: questions,
-          questionsDelta,
-        },
-         activityMeta: {
-  followingValidTill,
-  answersValidTill,
-  questionsValidTill,
-},
-        status,
-        metadata: { apifyRunId: runId, verifiedAt: now },
-      },
-    },
-    { upsert: true, new: true }
-  );
-
-  // Every complete observation becomes the next comparison baseline.
-  {
-    account.baselineFollowing = following;
-    account.baselineAnswers = answers;
-    account.baselineQuestions = questions;
-    account.lastCheckedAt = now;
-    account.baselineCapturedAt = account.lastCheckedAt;
-    await account.save();
-  }
-
-  if (status === "suspicious") {
-    account.status = "suspicious";
-    await account.save();
-  }
-
-  return ctrCheck;
-}
-
-module.exports = { verifyQuoraCTR };
+module.exports = { verifyQuoraCTR, overallStatus };

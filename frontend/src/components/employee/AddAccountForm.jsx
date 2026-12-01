@@ -8,11 +8,15 @@ export default function AddAccountForm({ refresh }) {
   const [username, setUsername] = useState("");
   const [profileLink, setProfileLink] = useState("");
   const [devPass, setDevPass] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
+      setBusy(true); setError(""); setMessage("");
       await API.post("/platform-accounts", {
         platform,
         username,
@@ -24,10 +28,11 @@ export default function AddAccountForm({ refresh }) {
       setUsername("");
       setProfileLink("");
       setDevPass("");
+      setMessage("Account added.");
       refresh();
     } catch {
-      alert("Failed to add account");
-    }
+      setError("Unable to add the account. Please check the details and retry.");
+    } finally { setBusy(false); }
   };
 
   return (
@@ -36,6 +41,8 @@ export default function AddAccountForm({ refresh }) {
         Add Platform Account
       </h2>
 
+      {error && <p className="employee-inline-error" role="alert">{error}</p>}
+      {message && <p className="employee-inline-success" role="status">{message}</p>}
       <form
         onSubmit={handleSubmit}
         className="grid grid-cols-1 md:grid-cols-5 gap-3"
@@ -75,7 +82,7 @@ export default function AddAccountForm({ refresh }) {
           className="p-2 border rounded"
         />
 
-        <button className="bg-blue-600 text-white rounded px-4">Add</button>
+        <button disabled={busy} className="bg-blue-600 text-white rounded px-4">{busy ? "Adding..." : "Add"}</button>
       </form>
     </div>
   );

@@ -184,6 +184,7 @@ export default function AdminAddAccounts() {
         )}
 
         {platform === "quora" && <input name="profileUrl" placeholder="Public Quora profile URL (optional)" aria-label="Public Quora profile URL" value={form.profileUrl || ""} onChange={handleChange} className={inputClass} />}
+        {platform === "quora" && <input name="profileUrl2" placeholder="Second public Quora profile URL (optional)" aria-label="Second public Quora profile URL" value={form.profileUrl2 || ""} onChange={handleChange} className={inputClass} />}
 
         {(platform === "reddit" || platform === "quora") && (
           <>

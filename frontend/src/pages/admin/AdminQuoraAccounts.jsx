@@ -52,12 +52,12 @@ export default function AdminQuoraAccounts() {
   }, []);
 
   /* ================= ACTIONS ================= */
-  const captureBaseline = async (account) => {
-    if (capturing[account._id] || !account.profileUrl) return;
+  const captureBaseline = async (account, profile = 1) => {
+    if (capturing[account._id] || !(profile === 2 ? account.profileUrl2 : account.profileUrl)) return;
     setCapturing((current) => ({ ...current, [account._id]: true }));
     setBaselineMessages((current) => ({ ...current, [account._id]: null }));
     try {
-      const { data } = await API.post(`/admin/quora-accounts/${account._id}/capture-baseline`, null, { timeout: 180000 });
+      const { data } = await API.post(`/admin/quora-accounts/${account._id}/capture-baseline?profile=${profile}`, null, { timeout: 180000 });
       if (!data.success) throw new Error(data.message || "Baseline capture failed.");
       setBaselineMessages((current) => ({ ...current, [account._id]: { type: "success", text: data.message } }));
       await fetchAccounts();
@@ -71,12 +71,13 @@ export default function AdminQuoraAccounts() {
     }
   };
 
-  const changeProfileAndReset = async (account) => {
-    const profileUrl = window.prompt("Enter the correct public Quora profile URL:", account.profileUrl || "");
-    if (!profileUrl || profileUrl === account.profileUrl) return;
+  const changeProfileAndReset = async (account, profile = 1) => {
+    const field = profile === 2 ? "profileUrl2" : "profileUrl";
+    const profileUrl = window.prompt("Enter the correct public Quora profile URL:", account[field] || "");
+    if (!profileUrl || profileUrl === account[field]) return;
     if (!window.confirm("Changing this profile clears its current baseline. A new baseline will need to be captured. Continue?")) return;
     try {
-      await API.put(`/quora-accounts/${account._id}`, { profileUrl, resetBaseline: true });
+      await API.put(`/quora-accounts/${account._id}`, { [field]: profileUrl, resetBaseline: true });
       await fetchAccounts();
     } catch (error) {
       setBaselineMessages((current) => ({ ...current, [account._id]: { type: "error", text: error.response?.data?.message || "Unable to change profile." } }));
@@ -208,7 +209,7 @@ export default function AdminQuoraAccounts() {
               <th>Name 2</th>
               <th>Email 2</th>
               <th>Pass 2</th>
-              <th>Public profile</th>
+              <th>Public profiles</th>
               <th>Baseline</th>
               <th>Status</th>
               <th className="text-right pr-2">Actions</th>
@@ -318,14 +319,16 @@ export default function AdminQuoraAccounts() {
 
                   <td className="py-2 text-gray-700 dark:text-gray-200">
                     <input key={`${acc._id}-${acc.profileUrl || "empty"}`} defaultValue={acc.profileUrl || ""} placeholder="https://www.quora.com/profile/..." aria-label={`Public profile URL for ${acc.userId}`} onBlur={(event) => { if (event.target.value !== (acc.profileUrl || "")) updateField(acc._id, "profileUrl", event.target.value); }} className={inputInline} />
+                    <input key={`${acc._id}-${acc.profileUrl2 || "empty2"}`} defaultValue={acc.profileUrl2 || ""} placeholder="Profile 2 URL (optional)" aria-label={`Public profile 2 URL for ${acc.userId}`} onBlur={(event) => { if (event.target.value !== (acc.profileUrl2 || "")) updateField(acc._id, "profileUrl2", event.target.value); }} className={inputInline} />
                   </td>
                   <td className="py-2 text-gray-700 dark:text-gray-200">
-                    <span>{acc.baselineCapturedAt ? `Captured ${new Date(acc.baselineCapturedAt).toLocaleString()}` : "Not captured"}</span>
+                    <span>Profile 1: {acc.baselineCapturedAt ? `Captured ${new Date(acc.baselineCapturedAt).toLocaleString()}` : "Not captured"}</span>
                     {acc.baselineCapturedAt && <button type="button" onClick={() => changeProfileAndReset(acc)} className={`${actionBtn} ml-2 border-gray-300 dark:border-gray-600`}>Change profile &amp; reset</button>}
                     {!acc.baselineCapturedAt && <button type="button" onClick={() => captureBaseline(acc)} disabled={capturing[acc._id] || savingProfile[acc._id] || !acc.profileUrl} className={`${actionBtn} ml-2 border-gray-300 dark:border-gray-600`}>
                       {capturing[acc._id] ? "Capturing..." : "Capture baseline"}
                     </button>}
                     {!acc.profileUrl && <p className="mt-1">A public profile URL is required.</p>}
+                    {acc.profileUrl2 && <div className="mt-2"><span>Profile 2: {acc.baseline2CapturedAt ? `Captured ${new Date(acc.baseline2CapturedAt).toLocaleString()}` : "Not captured"}</span>{acc.baseline2CapturedAt ? <button type="button" onClick={() => changeProfileAndReset(acc, 2)} className={`${actionBtn} ml-2 border-gray-300 dark:border-gray-600`}>Change profile &amp; reset</button> : <button type="button" onClick={() => captureBaseline(acc, 2)} disabled={capturing[acc._id]} className={`${actionBtn} ml-2 border-gray-300 dark:border-gray-600`}>Capture baseline</button>}</div>}
                     {baselineMessages[acc._id] && <p role={baselineMessages[acc._id].type === "error" ? "alert" : "status"} className="mt-1">{baselineMessages[acc._id].text}</p>}
                   </td>
                   <td className="py-2">

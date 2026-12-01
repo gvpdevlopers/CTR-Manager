@@ -293,3 +293,67 @@
 
 .employee-account-link { color:var(--ink); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
 .employee-account-dialog .reset-error { display:block; margin-top:4px; color:#b4534c; }
+
+/* Employee account sheets: keep navigation available while browsing long lists. */
+.account-sheet-page .employee-sheet-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:12px; }
+.employee-sheet-scroll-actions { display:flex; gap:6px; flex-shrink:0; }
+.app-content .employee-sheet-scroll-actions button { display:grid; place-items:center; width:32px; height:30px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-size:17px; line-height:1; }
+.account-sheet-page > .employee-sheet-wide { overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:#94a3b8 var(--surface); }
+.employee-sheet-scroll:focus-visible { outline:2px solid #80b4a4; outline-offset:2px; }
+ .account-sheet-page .employee-sheet-sticky { position:sticky; top:0; height:0; margin:0; z-index:10; pointer-events:none; }
+.account-sheet-page .employee-sheet-sticky-content { overflow:hidden; visibility:hidden; border-radius:0 0 10px 10px; box-shadow:0 1px 0 var(--line); }
+.account-sheet-page .employee-sheet-sticky:has(.employee-sheet-sticky-content[style*="visible"])::before { content:""; position:absolute; bottom:100%; left:-32px; right:-32px; height:32px; background:var(--canvas); }
+@media(max-width:767px) { .account-sheet-page .employee-sheet-sticky:has(.employee-sheet-sticky-content[style*="visible"])::before { left:-16px; right:-16px; height:22px; } }
+.account-sheet-page .employee-sheet-sticky-content th { background:var(--canvas); text-align:left; padding:10px 12px; font-size:10px; white-space:nowrap; letter-spacing:.08em; color:var(--muted); }
+.account-sheet-page .employee-sheet-wide { cursor:grab; }
+.account-sheet-page .employee-sheet-wide.is-dragging { cursor:grabbing; user-select:none; }
+.account-sheet-page .employee-sheet-wide table { width:max-content; min-width:100%; }
+.account-sheet-page .employee-sheet-wide th, .account-sheet-page .employee-sheet-wide td { padding:10px 12px; }
+.account-sheet-page .employee-sheet-wide td { max-width:220px; overflow-wrap:anywhere; }
+.account-sheet-page .employee-sheet-wide .employee-sheet-userId { min-width:72px; }
+.account-sheet-page .employee-sheet-wide .employee-sheet-name1, .account-sheet-page .employee-sheet-wide .employee-sheet-name2 { min-width:130px; max-width:170px; }
+.account-sheet-page .employee-sheet-wide .employee-sheet-email1, .account-sheet-page .employee-sheet-wide .employee-sheet-email2 { min-width:190px; }
+.account-sheet-page .employee-sheet-wide .employee-sheet-password1, .account-sheet-page .employee-sheet-wide .employee-sheet-password2 { min-width:125px; }
+.account-sheet-page .employee-sheet-wide .employee-sheet-profileUrl, .account-sheet-page .employee-sheet-wide .employee-sheet-profileUrl2 { min-width:190px; max-width:220px; }
+@media (max-width:767px) { .account-sheet-page .employee-sheet-toolbar { align-items:center; } }
+
+.employee-filter-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12px; }
+.employee-claim-cell { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:125px; }
+.employee-claim-cell small { color:var(--muted); font-size:11px; line-height:1.35; }
+.app-content .employee-claim-button { padding:8px 12px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-size:12px; font-weight:700; white-space:nowrap; }
+.employee-claim-marked { color:#267655; font-size:12px; font-weight:700; white-space:nowrap; }
+.dark .employee-claim-marked { color:#87dbb1; }
+.employee-overview-label { color:var(--muted); font-size:13px; }
+.employee-overview-error { border:1px solid #cf7777; padding:12px; border-radius:10px; color:var(--ink); background:var(--surface); }
+.employee-overview-error button { text-decoration:underline; }
+.employee-overview-platforms { margin-top:16px; }
+.employee-overview-platform { display:flex; align-items:center; gap:12px; padding:15px 0; color:var(--muted); border-bottom:1px solid var(--line); }
+.employee-overview-platform:last-child { border-bottom:0; }
+.employee-overview-platform:hover { color:var(--ink); }
+.employee-overview-platform-name { flex:1; min-width:0; }
+.employee-overview-platform-name strong, .employee-overview-platform-name small, .employee-overview-progress strong, .employee-overview-progress small { display:block; }
+.employee-overview-platform-name strong, .employee-overview-progress strong { color:var(--ink); font-size:13px; }
+.employee-overview-platform-name small, .employee-overview-progress small { color:var(--muted); font-size:11px; margin-top:4px; }
+.employee-overview-progress { text-align:right; }
+
+.employee-claim-note { color:var(--muted); font-size:12px; }
+
+.employee-list-text { min-width:0; flex:1; overflow-wrap:anywhere; }
+.employee-list-actions { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+.employee-copy-wrap { display:inline-flex; align-items:center; gap:4px; margin:0 8px; }
+.app-content .employee-copy-button { display:inline-flex; align-items:center; gap:5px; padding:6px 9px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-size:12px; }
+.employee-copy-feedback, .employee-inline-error { color:#b64343; font-size:12px; }
+.dark .employee-copy-feedback, .dark .employee-inline-error { color:#f6a5a5; }
+.employee-inline-error, .employee-inline-success { margin:8px 0; }
+.employee-inline-success { color:#267655; font-size:12px; }
+.dark .employee-inline-success { color:#87dbb1; }
+.employee-baselines { display:grid; gap:8px; min-width:190px; }
+.employee-baseline { display:flex; flex-direction:column; align-items:flex-start; gap:4px; color:var(--muted); font-size:11px; }
+.employee-baseline strong { color:var(--ink); font-size:12px; }
+.employee-baseline p { white-space:normal; }
+
+.employee-copy-value-wrap { display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; max-width:100%; }
+.account-sheet-page td .employee-copy-value { white-space:normal; }
+.app-content .employee-copy-value { border:0; padding:2px 0; background:transparent; color:inherit; text-align:left; overflow-wrap:anywhere; cursor:copy; }
+.app-content .employee-copy-value:hover { text-decoration:underline; text-underline-offset:3px; }
+.employee-copy-value-wrap small { color:var(--muted); font-size:11px; }

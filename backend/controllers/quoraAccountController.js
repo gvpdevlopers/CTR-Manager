@@ -22,6 +22,9 @@ exports.createQuoraAccount = async (req, res) => {
     const profileUrl = req.body.profileUrl ? normalizeQuoraProfileUrl(req.body.profileUrl) : buildQuoraProfileUrl(name1);
     if (!profileUrl) return res.status(400).json({ message: "Enter a valid HTTPS Quora profile URL." });
 
+    const profileUrl2 = req.body.profileUrl2 ? normalizeQuoraProfileUrl(req.body.profileUrl2) : null;
+    if (req.body.profileUrl2 && !profileUrl2) return res.status(400).json({ message: "Enter a valid second HTTPS Quora profile URL." });
+
     const account = await QuoraAccount.create({
       ownerEmployeeId: req.user._id,
       userId,
@@ -33,6 +36,7 @@ exports.createQuoraAccount = async (req, res) => {
       password2,
       username: name1,
       profileUrl,
+      profileUrl2,
     });
 
     res.status(201).json(account);
@@ -85,7 +89,7 @@ exports.getAllQuoraAccounts = async (req, res) => {
 // ✅ EMPLOYEE / ADMIN — INLINE UPDATE
 exports.updateQuoraAccount = async (req, res) => {
   try {
-    const fields = ["userId", "name1", "email1", "password1", "name2", "email2", "password2", "profileUrl", "status", "resetBaseline"];
+    const fields = ["userId", "name1", "email1", "password1", "name2", "email2", "password2", "profileUrl", "profileUrl2", "status", "resetBaseline"];
     const updates = req.user?.role === "employee" ? Object.fromEntries(Object.entries(req.body).filter(([key]) => fields.includes(key))) : { ...req.body };
     const resetBaseline = updates.resetBaseline === true;
     delete updates.resetBaseline;
@@ -106,6 +110,15 @@ exports.updateQuoraAccount = async (req, res) => {
         updates.baselineLastAnswerDate = null;
       }
       updates.profileUrl = normalized;
+    }
+    if (updates.profileUrl2 !== undefined) {
+      const normalized = updates.profileUrl2 ? normalizeQuoraProfileUrl(updates.profileUrl2) : null;
+      if (updates.profileUrl2 && !normalized) return res.status(400).json({ message: "Enter a valid second HTTPS Quora profile URL." });
+      const account = await QuoraAccount.findById(req.params.id);
+      if (!account) return res.status(404).json({ message: "Account not found" });
+      if (account.baseline2CapturedAt && account.profileUrl2 !== normalized && !resetBaseline) return res.status(409).json({ message: "The second profile has a baseline. Review it before changing the URL." });
+      if (account.profileUrl2 !== normalized && resetBaseline) Object.assign(updates, { baseline2Following: null, baseline2Answers: null, baseline2Questions: null, baseline2CapturedAt: null });
+      updates.profileUrl2 = normalized;
     }
     const updated = await QuoraAccount.findByIdAndUpdate(
       req.params.id,

@@ -53,6 +53,7 @@ router.get("/", protect, isAdmin, async (req, res) => {
         _id: ctr._id,
         userId: ctr.quoraAccountId.userId,
         status: ctr.status,
+        profileResults: ctr.profileResults || {},
         answers: ctr.status === "unavailable" || ctr.status === "pending" ? null : `${ctr.actual?.newAnswersCount ?? 0} / ${
           ctr.expected?.minAnswers ?? 1
         }`,

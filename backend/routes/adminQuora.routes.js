@@ -21,6 +21,9 @@ router.post(
     try {
       const { id } = req.params;
       const { force } = req.query; // ?force=true to overwrite
+      if (req.query.profile && !["1", "2"].includes(req.query.profile)) return res.status(400).json({ message: "Invalid profile number." });
+      const second = req.query.profile === "2";
+      const fields = second ? { url: "profileUrl2", captured: "baseline2CapturedAt", following: "baseline2Following", answers: "baseline2Answers", questions: "baseline2Questions" } : { url: "profileUrl", captured: "baselineCapturedAt", following: "baselineFollowing", answers: "baselineAnswers", questions: "baselineQuestions" };
       if (force === "true" && req.user.role !== "admin") {
         return res.status(403).json({ message: "Only an admin can overwrite an existing baseline." });
       }
@@ -31,7 +34,7 @@ router.post(
         return res.status(404).json({ message: "Quora account not found" });
       }
 
-      if (!account.profileUrl) {
+      if (!account[fields.url]) {
         return res
           .status(400)
           .json({ message: "Profile URL not set for this account" });
@@ -41,14 +44,14 @@ router.post(
          BASELINE EXISTS HANDLING
       ====================== */
 
-      if (account.baselineCapturedAt && force !== "true") {
+      if (account[fields.captured] && force !== "true") {
         return res.status(200).json({
           success: true,
           message: "Baseline already exists",
           baseline: {
-            following: account.baselineFollowing,
-            answers: account.baselineAnswers,
-            questions: account.baselineQuestions,
+            following: account[fields.following],
+            answers: account[fields.answers],
+            questions: account[fields.questions],
           },
           note: "Use ?force=true to overwrite baseline",
         });
@@ -59,11 +62,11 @@ router.post(
       ====================== */
       const locked = await runWithLock("quora", async () => {
         const current = await QuoraAccount.findById(id);
-        if (!current || !current.profileUrl) throw new Error("Quora account or profile no longer exists");
-        if (current.baselineCapturedAt && force !== "true") {
+        if (!current || !current[fields.url]) throw new Error("Quora account or profile no longer exists");
+        if (current[fields.captured] && force !== "true") {
           return { success: true, message: "Baseline already exists" };
         }
-        const profileUrl = current.profileUrl;
+        const profileUrl = current[fields.url];
         const apifyResult = await fetchQuoraProfileData(profileUrl);
 
         if (!apifyResult.success) {
@@ -81,8 +84,8 @@ router.post(
       ====================== */
         const capturedAt = new Date();
         const updated = await QuoraAccount.findOneAndUpdate(
-          { _id: id, profileUrl, ...(force !== "true" ? { baselineCapturedAt: null } : {}) },
-          { $set: { baselineFollowing: following, baselineAnswers: answers, baselineQuestions: questions, baselineCapturedAt: capturedAt } },
+          { _id: id, [fields.url]: profileUrl, ...(force !== "true" ? { [fields.captured]: null } : { [fields.captured]: current[fields.captured] }) },
+          { $set: { [fields.following]: following, [fields.answers]: answers, [fields.questions]: questions, [fields.captured]: capturedAt } },
           { new: true }
         );
         if (!updated) throw new Error("Account or profile changed while capturing the baseline; retry after reviewing it");

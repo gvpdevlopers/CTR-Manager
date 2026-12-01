@@ -1,3 +1,4 @@
+import CopyTextButton from "../../components/employee/CopyTextButton";
 import StatusSelect from "../../components/StatusSelect";
 import { BHW_ENABLED, isVisiblePlatform } from "../../config/platforms";
 // src/pages/employee/DailyTasks.jsx
@@ -15,8 +16,10 @@ export default function DailyTasks() {
   const [platform, setPlatform] = useState("instagram");
   const [bulkText, setBulkText] = useState("");
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [loadingTasks, setLoadingTasks] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -25,13 +28,14 @@ export default function DailyTasks() {
   ====================== */
   const fetchTasks = async () => {
     try {
+      setLoadingTasks(true);
       setError("");
       const res = await API.get(TASK_API);
       setTasks((res.data || []).filter((item) => isVisiblePlatform(item.platform)));
     } catch (err) {
       console.error(err);
       setError("Failed to load daily tasks.");
-    }
+    } finally { setLoadingTasks(false); }
   };
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function DailyTasks() {
      FILTER
   ====================== */
   const filteredTasks =
-    filter === "all" ? tasks : tasks.filter((t) => t.platform === filter);
+    tasks.filter((t) => (filter === "all" || t.platform === filter) && String(t.keywordOrTask || "").toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
     <div className="space-y-6">
@@ -227,13 +231,14 @@ export default function DailyTasks() {
         </StatusSelect>
       </div>
 
+      <input aria-label="Search tasks" placeholder="Search tasks..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full md:w-1/2" />
       {/* TASK LIST */}
       <div className="bg-white dark:bg-gray-800 p-5 rounded shadow">
         <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
           All Tasks
         </h3>
 
-        {filteredTasks.length === 0 ? (
+        {loadingTasks ? <p role="status">Loading tasks...</p> : error ? <p role="alert">{error} <button type="button" onClick={fetchTasks} className="underline">Retry</button></p> : filteredTasks.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400">No tasks found.</p>
         ) : (
           <ul className="space-y-2">
@@ -247,7 +252,7 @@ export default function DailyTasks() {
                   dark:bg-gray-900 dark:text-gray-100
                 "
               >
-                <span>{task.keywordOrTask}</span>
+                <span className="employee-list-text">{task.keywordOrTask}</span><CopyTextButton value={task.keywordOrTask || ""} label="task" />
                 <span className="text-xs uppercase opacity-70">
                   {task.platform}
                 </span>

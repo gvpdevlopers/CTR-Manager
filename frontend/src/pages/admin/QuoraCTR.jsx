@@ -226,6 +226,7 @@ export default function QuoraCTR() {
                       {row.status.replaceAll("_", " ").toUpperCase()}
                     </span>
                     {row.error && <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">{row.error}</p>}
+                    {row.profileResults?.profile2 && <div className="mt-2 text-xs">{[1, 2].map(number => { const result = row.profileResults[`profile${number}`]; return result && <p key={number}>Profile {number}: {result.status.replaceAll("_", " ")} {result.actual && `(following ${result.actual.followingDelta}, answers ${result.actual.newAnswersCount}, questions ${result.actual.questionsDelta})`}</p>; })}</div>}
                   </td>
                   <td className="px-4 py-3 text-center">
                     {row.following}

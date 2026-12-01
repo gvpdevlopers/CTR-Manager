@@ -10,11 +10,12 @@ export function validateAccount(platform, values) {
     if (!String(values[key] ?? "").trim()) errors[key] = `${label} is required.`;
   }
   if (platform === "instagram" && values.userId && !/^\d+$/.test(String(values.userId).trim())) errors.userId = "Instagram user ID must be numeric.";
-  if (platform === "quora" && values.profileUrl) {
+  for (const field of platform === "quora" ? ["profileUrl", "profileUrl2"] : []) {
+    if (!values[field]) continue;
     try {
-      const url = new URL(values.profileUrl);
+      const url = new URL(values[field]);
       if (url.protocol !== "https:" || !["quora.com", "www.quora.com"].includes(url.hostname.toLowerCase()) || url.username || url.password || url.port || !/^\/profile\/[^/]+\/?$/.test(url.pathname)) throw new Error();
-    } catch { errors.profileUrl = "Enter a valid HTTPS Quora profile URL."; }
+    } catch { errors[field] = "Enter a valid HTTPS Quora profile URL."; }
   }
   return errors;
 }

@@ -9,7 +9,8 @@ const apify = require("../services/quoraApify.service");
 const servicePath = require.resolve("../services/quoraCTRVerify.service");
 
 test("a complete suspicious observation advances baseline and retains a recent question observation", async t => {
-  const account = { _id: "account", baselineFollowing: 10, baselineAnswers: 20, baselineQuestions: 5, save: async () => {} };
+  const account = { _id: "account", profileUrl: "https://www.quora.com/profile/Test", baselineCapturedAt: new Date(), baselineFollowing: 10, baselineAnswers: 20, baselineQuestions: 5 };
+  t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));
   t.mock.method(accountModel, "findById", async () => account);
   t.mock.method(executionModel, "findOne", async () => ({ employeeId: "employee" }));
   let lookups = 0;
@@ -36,6 +37,8 @@ test("a saved observation repairs an interrupted baseline update without rerunni
   const verifiedAt = new Date("2026-11-19T10:00:00Z");
   const account = { _id: "account", profileUrl: "https://www.quora.com/profile/Test", baselineCapturedAt: capturedAt, baselineFollowing: 10, baselineAnswers: 20, baselineQuestions: 5 };
   t.mock.method(accountModel, "findById", async () => account);
+  t.mock.method(executionModel, "findOne", async () => ({ employeeId: "employee" }));
+  t.mock.method(checkModel, "findOneAndUpdate", async (_filter, update) => update.$set);
   t.mock.method(checkModel, "findOne", async () => ({ status: "done", metadata: { verifiedAt }, actual: { followingBefore: 10, answersBefore: 20, questionsBefore: 5, followingAfter: 11, answersAfter: 22, questionsAfter: 6 } }));
   let update;
   t.mock.method(accountModel, "updateOne", async (filter, values) => { update = { filter, values }; });
@@ -48,3 +51,42 @@ test("a saved observation repairs an interrupted baseline update without rerunni
   assert.equal(actorCalls, 0);
   delete require.cache[servicePath];
 });
+
+ test("both Quora profiles are checked independently and saved once per claim", async t => {
+  const account = { _id: "account", profileUrl: "https://www.quora.com/profile/One", profileUrl2: "https://www.quora.com/profile/Two", baselineCapturedAt: new Date(), baseline2CapturedAt: new Date(), baselineFollowing: 1, baselineAnswers: 2, baselineQuestions: 3, baseline2Following: 10, baseline2Answers: 20, baseline2Questions: 30 };
+  t.mock.method(accountModel, "findById", async () => account);
+  t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));
+  t.mock.method(executionModel, "findOne", async () => ({ employeeId: "employee" }));
+  t.mock.method(checkModel, "findOne", query => query.date && typeof query.date === "object" ? { sort: async () => null } : Promise.resolve(null));
+  let written;
+  t.mock.method(checkModel, "findOneAndUpdate", async (_filter, update) => { written = update.$set; return written; });
+  const calls = [];
+  t.mock.method(apify, "fetchQuoraProfileData", async url => { calls.push(url); return url.endsWith("One") ? { success: true, following: 2, answers: 3, questions: 4 } : { success: true, following: 10, answers: 20, questions: 30 }; });
+  delete require.cache[servicePath];
+  await require(servicePath).verifyQuoraCTR("account", "2026-11-19");
+  assert.equal(calls.length, 2);
+  assert.equal(written.profileResults.profile1.status, "done");
+  assert.equal(written.profileResults.profile2.status, "not_done");
+  assert.notEqual(written.status, "done");
+  assert.equal(account.baselineFollowing, 2);
+  assert.equal(account.baseline2Following, 10);
+  delete require.cache[servicePath];
+ });
+
+ test("missing second-profile data is unavailable without erasing the first result", async t => {
+  const account = { _id: "account", profileUrl: "https://www.quora.com/profile/One", profileUrl2: "https://www.quora.com/profile/Two", baselineCapturedAt: new Date(), baseline2CapturedAt: new Date(), baselineFollowing: 1, baselineAnswers: 2, baselineQuestions: 3, baseline2Following: 10, baseline2Answers: 20, baseline2Questions: 30 };
+  t.mock.method(accountModel, "findById", async () => account);
+  t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));
+  t.mock.method(executionModel, "findOne", async () => ({ employeeId: "employee" }));
+  t.mock.method(checkModel, "findOne", query => query.date && typeof query.date === "object" ? { sort: async () => null } : Promise.resolve(null));
+  let written;
+  t.mock.method(checkModel, "findOneAndUpdate", async (_filter, update) => { written = update.$set; return written; });
+  t.mock.method(apify, "fetchQuoraProfileData", async url => url.endsWith("One") ? { success: true, following: 2, answers: 3, questions: 4 } : { success: true, following: 11, answers: null, questions: 30 });
+  delete require.cache[servicePath];
+  await require(servicePath).verifyQuoraCTR("account", "2026-11-19");
+  assert.equal(written.status, "unavailable");
+  assert.equal(written.profileResults.profile1.status, "done");
+  assert.equal(written.profileResults.profile2.status, "unavailable");
+  assert.equal(account.baseline2Following, 10);
+  delete require.cache[servicePath];
+ });

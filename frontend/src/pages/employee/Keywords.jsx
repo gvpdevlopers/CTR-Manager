@@ -1,3 +1,4 @@
+import CopyTextButton from "../../components/employee/CopyTextButton";
 import StatusSelect from "../../components/StatusSelect";
 import { BHW_ENABLED, isVisiblePlatform } from "../../config/platforms";
 // src/pages/employee/Keywords.jsx
@@ -9,6 +10,7 @@ const KEYWORD_API = "/keywords";
 export default function Keywords() {
   const [keywords, setKeywords] = useState([]);
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,7 +40,7 @@ export default function Keywords() {
      FILTER
   ====================== */
   const filteredKeywords =
-    filter === "all" ? keywords : keywords.filter((k) => k.platform === filter);
+    keywords.filter((k) => (filter === "all" || k.platform === filter) && String(k.keyword || "").toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
     <div className="space-y-6">
@@ -70,6 +72,7 @@ export default function Keywords() {
         </StatusSelect>
       </div>
 
+      <input aria-label="Search keywords" placeholder="Search keywords..." value={search} onChange={(event) => setSearch(event.target.value)} className="w-full md:w-1/2" />
       {/* LIST */}
       <div className="bg-white dark:bg-gray-800 p-5 rounded shadow">
         <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
@@ -79,7 +82,7 @@ export default function Keywords() {
         {loading ? (
           <p className="text-gray-500 dark:text-gray-400">Loading keywords…</p>
         ) : error ? (
-          <p className="text-red-600 dark:text-red-400">{error}</p>
+          <p className="text-red-600 dark:text-red-400" role="alert">{error} <button type="button" onClick={fetchKeywords} className="underline">Retry</button></p>
         ) : filteredKeywords.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400">
             No keywords available.
@@ -96,10 +99,8 @@ export default function Keywords() {
                   dark:bg-gray-900 dark:text-gray-100
                 "
               >
-                <span>{item.keyword}</span>
-                {/* <span className="text-xs uppercase opacity-70">
-                  {item.platform}
-                </span> */}
+                <span className="employee-list-text">{item.keyword}</span>
+                <div className="employee-list-actions"><span className="text-xs uppercase opacity-70">{item.platform}</span><CopyTextButton value={item.keyword || ""} label="keyword" /></div>
               </li>
             ))}
           </ul>

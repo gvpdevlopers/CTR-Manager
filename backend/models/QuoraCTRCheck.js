@@ -23,6 +23,7 @@ const quoraCTRCheckSchema = new mongoose.Schema(
       type: String, // YYYY-MM-DD
       required: true,
     },
+    profileResults: { type: mongoose.Schema.Types.Mixed, default: {} },
     baselineFollowing: { type: Number, default: null },
     baselineAnswers: { type: Number, default: null },
     baselineQuestions: { type: Number, default: null },

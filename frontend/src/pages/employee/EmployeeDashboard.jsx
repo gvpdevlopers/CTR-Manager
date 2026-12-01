@@ -1,182 +1,50 @@
-import { BHW_ENABLED } from "../../config/platforms";
-import { useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, RefreshCw } from "lucide-react";
+import { REDDIT_CTR_ENABLED } from "../../config/platforms";
 import API from "../../services/api";
 
+const platforms = [{ key: "instagram", label: "Instagram" }, { key: "reddit", label: "Reddit" }, { key: "quora", label: "Quora" }];
+
 export default function EmployeeDashboard() {
-  const [stats, setStats] = useState({
-    total: 0,
-    working: 0,
-    suspicious: 0,
-    notWorking: 0,
-  });
-
-  const [recentAccounts, setRecentAccounts] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  /* ================= NORMALIZER ================= */
-
-  const normalizeAccount = (acc, platform) => ({
-    _id: acc._id,
-    platform,
-    status: acc.status,
-    createdAt: acc.createdAt,
-    displayName:
-      acc.username || // Instagram
-      acc.userId || // Reddit / Quora
-      acc.name || // BHW
-      acc.name1 || // fallback
-      "Unnamed",
-  });
-
-  /* ================= FETCH DASHBOARD ================= */
-
-  const fetchDashboardData = async () => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
     try {
-      setLoading(true);
-
-      const [ig, reddit, quora, bhw] = await Promise.all([
-        API.get("/instagram-accounts"),
-        API.get("/reddit-accounts"),
-        API.get("/quora-accounts"),
-        BHW_ENABLED ? API.get("/bhw-accounts") : Promise.resolve({ data: [] }),
+      const [instagram, reddit, quora, claims, redditClaims] = await Promise.all([
+        API.get("/instagram-accounts"), API.get("/reddit-accounts"), API.get("/quora-accounts"),
+        API.get("/ctr/today"), REDDIT_CTR_ENABLED ? API.get("/reddit/ctr/my-today") : Promise.resolve({ data: [] }),
       ]);
-
-      const allAccounts = [
-        ...(ig.data || []).map((a) => normalizeAccount(a, "Instagram")),
-        ...(reddit.data || []).map((a) => normalizeAccount(a, "Reddit")),
-        ...(quora.data || []).map((a) => normalizeAccount(a, "Quora")),
-        ...(bhw.data || []).map((a) => normalizeAccount(a, "BHW")),
-      ];
-
-      setStats({
-        total: allAccounts.length,
-        working: allAccounts.filter((a) => a.status === "working").length,
-        suspicious: allAccounts.filter((a) => a.status === "suspicious").length,
-        notWorking: allAccounts.filter((a) => a.status === "not_working")
-          .length,
-      });
-
-      setRecentAccounts(
-        allAccounts
-          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-          .slice(0, 5)
-      );
-    } catch (err) {
-      console.error("Dashboard load failed", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
+      if (![instagram.data, reddit.data, quora.data, claims.data, redditClaims.data].every(Array.isArray)) throw new Error("Invalid response");
+      const accountLists = { instagram: instagram.data, reddit: reddit.data, quora: quora.data };
+      const marked = { instagram: new Set(), reddit: new Set(), quora: new Set() };
+      for (const claim of claims.data) if (marked[claim.platform] && claim.accountId) marked[claim.platform].add(String(claim.accountId));
+      for (const claim of redditClaims.data) { const id = claim.redditAccountId?._id || claim.redditAccountId; if (id) marked.reddit.add(String(id)); }
+      setData({ accountLists, marked });
+    } catch {
+      setError("Unable to load account or claim data. Please retry.");
+    } finally { setLoading(false); }
   }, []);
-
-  return (
-    <div className="space-y-6">
-      <div className="dashboard-heading"><div><span className="eyebrow">WORKSPACE OVERVIEW</span><h2>Dashboard</h2><p>Keep track of your team's platform accounts.</p></div><button onClick={fetchDashboardData} className="dashboard-refresh">Refresh</button></div>
-
-      {/* ================= STATS ================= */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Total Accounts" value={stats.total} />
-        <StatCard label="Working" value={stats.working} color="green" />
-        <StatCard label="Suspicious" value={stats.suspicious} color="yellow" />
-        <StatCard label="Not Working" value={stats.notWorking} color="red" />
-      </div>
-
-      {/* ================= ACCOUNTS OVERVIEW ================= */}
-      <div className="rounded p-5 border bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-        <h3 className="text-lg font-semibold mb-3 text-gray-900 dark:text-gray-100">
-          Accounts Overview
-        </h3>
-
-        {loading ? (
-          <p className="text-gray-500">Loading...</p>
-        ) : recentAccounts.length === 0 ? (
-          <p className="text-gray-500">No accounts found.</p>
-        ) : (
-          <ul className="space-y-2">
-            {recentAccounts.map((acc) => (
-              <li
-                key={acc._id}
-                className="flex justify-between items-center px-4 py-2 rounded bg-gray-100 dark:bg-gray-700/40"
-              >
-                <div>
-                  <p className="text-gray-900 dark:text-gray-100 font-medium">
-                    {acc.displayName}
-                  </p>
-                  <p className="text-xs text-gray-500">{acc.platform}</p>
-                </div>
-                <StatusBadge status={acc.status} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* ================= RECENT ACTIVITY ================= */}
-      <div className="rounded p-5 border bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700">
-        <h3 className="text-lg font-semibold mb-3 text-gray-900 dark:text-gray-100">
-          Recently Added Accounts
-        </h3>
-
-        {recentAccounts.length === 0 ? (
-          <p className="text-gray-500">No recent accounts.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {recentAccounts.map((acc) => (
-              <li key={acc._id} className="text-gray-700 dark:text-gray-300">
-                • {acc.platform} account{" "}
-                <span className="font-medium">{acc.displayName}</span> currently{" "}
-                <span className="capitalize font-medium">
-                  {acc.status.replace("_", " ")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ================= COMPONENTS ================= */
-
-function StatCard({ label, value, color }) {
-  const colorMap = {
-    green: "text-green-700 dark:text-green-300",
-    yellow: "text-yellow-700 dark:text-yellow-300",
-    red: "text-red-700 dark:text-red-300",
-  };
-
-  return (
-    <div className="metric-card">
-      <p className="text-sm text-gray-600 dark:text-gray-300">{label}</p>
-      <p
-        className={`text-2xl font-bold ${
-          color ? colorMap[color] : "text-gray-900 dark:text-gray-100"
-        }`}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
-function StatusBadge({ status }) {
-  const map = {
-    working: "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300",
-    suspicious: "bg-yellow-100 text-yellow-800 dark:bg-yellow-400/20 dark:text-yellow-300",
-    not_working: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300",
-  };
-
-  return (
-    <span
-      className={`px-2 py-1 rounded text-xs font-medium ${
-        map[status] || "bg-gray-200"
-      }`}
-    >
-      {status.replace("_", " ")}
-    </span>
-  );
+  useEffect(() => { load(); }, [load]);
+  const all = data ? platforms.flatMap(({ key }) => data.accountLists[key]) : [];
+  const stats = [["Total accounts", all.length], ["Working", all.filter(a => a.status === "working").length], ["Suspicious", all.filter(a => a.status === "suspicious").length], ["Not working", all.filter(a => a.status === "not_working").length]];
+  return <div className="employee-overview space-y-6">
+    <div className="dashboard-heading"><div><span className="eyebrow">WORKSPACE OVERVIEW</span><h2>Dashboard</h2><p>Pick up where your team left off today.</p></div><button type="button" onClick={load} disabled={loading} className="dashboard-refresh"><RefreshCw size={16} /> {loading ? "Refreshing…" : "Refresh"}</button></div>
+    {error && <div role="alert" className="employee-overview-error">{error} <button type="button" onClick={load}>Retry</button></div>}
+    {loading ? <div className="dashboard-panel" role="status">Loading workspace…</div> : !error && data && <>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">{stats.map(([label, value]) => <div className="metric-card" key={label}><p className="employee-overview-label">{label}</p><strong>{value}</strong></div>)}</div>
+      <section className="dashboard-panel"><div className="panel-heading"><div><h3>Today’s work</h3><p>Marked by the team; verification is separate. Not-working accounts are excluded from remaining.</p></div></div>
+        <div className="employee-overview-platforms">{platforms.map(({ key, label }) => {
+          const accounts = data.accountLists[key]; const ids = data.marked[key];
+          const available = accounts.filter(a => a.status !== "not_working");
+          const marked = accounts.filter(a => ids.has(String(a._id))).length;
+          const remaining = available.filter(a => !ids.has(String(a._id))).length;
+          const enabled = key !== "reddit" || REDDIT_CTR_ENABLED;
+          return <Link className="employee-overview-platform" key={key} to={`/employee/${key}`}><span className={`platform-symbol platform-${key}`}>{label[0]}</span><span className="employee-overview-platform-name"><strong>{label}</strong><small>{accounts.length} accounts</small></span><span className="employee-overview-progress">{enabled ? <><strong>{marked} marked</strong><small>{remaining} remaining</small></> : <small>CTR paused</small>}</span><ArrowRight size={17} aria-hidden="true" /></Link>;
+        })}</div>
+      </section>
+    </>}
+  </div>;
 }
