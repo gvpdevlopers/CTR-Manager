@@ -12,8 +12,10 @@ function normalizeQuoraProfileUrl(value) {
 
 exports.createQuoraAccount = async (req, res) => {
   try {
-    const { userId, name1, email1, password1, name2, email2, password2 } =
+    const { userId: rawUserId, name1, email1, password1, name2, email2, password2 } =
       req.body;
+
+    const userId = String(rawUserId ?? "").trim();
 
     if (!userId || !name1 || !email1 || !password1) return res.status(400).json({ message: "User ID and first account details are required." });
     if ([name2, email2, password2, req.body.profileUrl2].some(Boolean) && ![name2, email2, password2].every(value => typeof value === "string" && value.trim())) return res.status(400).json({ message: "Complete all second account details, or leave them empty." });
@@ -22,6 +24,8 @@ exports.createQuoraAccount = async (req, res) => {
 
     const profileUrl2 = req.body.profileUrl2 ? normalizeQuoraProfileUrl(req.body.profileUrl2) : null;
     if (req.body.profileUrl2 && !profileUrl2) return res.status(400).json({ message: "Enter a valid second HTTPS Quora profile URL." });
+
+    if (await QuoraAccount.exists({ userId })) return res.status(409).json({ message: "This user ID already has a Quora account. Refresh the account list to edit it." });
 
     const account = await QuoraAccount.create({
       ownerEmployeeId: req.user._id,
