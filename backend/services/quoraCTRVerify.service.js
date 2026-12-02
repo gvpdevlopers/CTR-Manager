@@ -30,7 +30,7 @@ function overallStatus(results) {
   if (states.includes("pending")) return "pending";
   if (states.every(state => state === "done")) return "done";
   if (states.length === 1) return states[0];
-  return states.some(state => state === "done" || state === "suspicious") ? "suspicious" : "not_done";
+  return states.some(state => ["done", "partial", "suspicious"].includes(state)) ? "partial" : "not_done";
 }
 
 async function verifyQuoraCTR(quoraAccountId, date) {
@@ -51,7 +51,7 @@ async function verifyQuoraCTR(quoraAccountId, date) {
   // Keep the old row-level result as history, without assigning it to either new claim.
   const legacySnapshot = check && check.claimMode !== "profile" ? { status: check.status, employeeId: check.employeeId, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata, profileResults: check.profileResults } : check?.legacySnapshot;
   const results = check?.claimMode === "profile" || legacyClaim ? { ...(check?.profileResults || {}) } : {};
-  if (legacyClaim && !results.profile1 && check?.metadata?.verifiedAt && ["done", "suspicious", "not_done"].includes(check.status)) results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
+  if (legacyClaim && !results.profile1 && check?.metadata?.verifiedAt && ["done", "partial", "suspicious", "not_done"].includes(check.status)) results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
   for (const config of selected) {
     let result = results[config.key];
     if (result?.url !== account[config.url]) result = null;
@@ -71,11 +71,13 @@ async function verifyQuoraCTR(quoraAccountId, date) {
         const now = recoveredAt || new Date();
         const deltas = values.map((value, index) => Math.max(0, value - baseline[index]));
         const path = config.key === "profile1" ? "activityMeta.questionsValidTill" : "profileResults.profile2.activityMeta.questionsValidTill";
-        const previous = await QuoraCTRCheck.findOne({ quoraAccountId: account._id, date: { $lt: date }, [path]: { $gt: now } }).sort({ date: -1 });
+        // A corrected profile URL starts a new evidence history; never carry a
+        // prior profile's question window over to a different public account.
+        const previous = await QuoraCTRCheck.findOne({ quoraAccountId: account._id, date: { $lt: date }, [path]: { $gt: now }, [`profileResults.${config.key}.url`]: account[config.url] }).sort({ date: -1 });
         const previousUntil = config.key === "profile1" ? previous?.activityMeta?.questionsValidTill : previous?.profileResults?.profile2?.activityMeta?.questionsValidTill;
         const activityMeta = { followingValidTill: deltas[0] > 0 ? new Date(now.getTime() + 86400000) : null, answersValidTill: deltas[1] > 0 ? new Date(now.getTime() + 86400000) : null, questionsValidTill: deltas[2] > 0 ? new Date(now.getTime() + 15 * 86400000) : previousUntil || null };
         const count = Object.values(activityMeta).filter(value => value && new Date(value) > now).length;
-        result = { url: account[config.url], status: count === 3 ? "done" : count === 2 ? "suspicious" : "not_done", actual: { followingBefore: baseline[0], followingAfter: values[0], followingDelta: deltas[0], answersBefore: baseline[1], answersAfter: values[1], answersDelta: deltas[1], newAnswersCount: deltas[1], questionsBefore: baseline[2], questionsAfter: values[2], questionsDelta: deltas[2] }, activityMeta, metadata: { apifyRunId: observation.runId, verifiedAt: now } };
+        result = { url: account[config.url], status: count === 3 ? "done" : count > 0 ? "partial" : "not_done", actual: { followingBefore: baseline[0], followingAfter: values[0], followingDelta: deltas[0], answersBefore: baseline[1], answersAfter: values[1], answersDelta: deltas[1], newAnswersCount: deltas[1], questionsBefore: baseline[2], questionsAfter: values[2], questionsDelta: deltas[2] }, activityMeta, metadata: { apifyRunId: observation.runId, verifiedAt: now } };
       }
     }
     result = { ...result, employeeId: claims[config.key].employeeId, markedAt: claims[config.key].markedDoneAt };

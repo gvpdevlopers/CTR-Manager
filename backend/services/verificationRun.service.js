@@ -19,7 +19,7 @@ async function getRun(platform) {
   return run;
 }
 
-async function startRun(platform, work, { operation = "verification", date = null } = {}) {
+async function startRun(platform, work, { operation = "verification", date = null, source = "manual" } = {}) {
   const now = new Date();
   const runId = randomUUID();
   const previous = await VerificationRun.findById(platform).lean();
@@ -39,7 +39,7 @@ async function startRun(platform, work, { operation = "verification", date = nul
   try {
     await VerificationRun.findOneAndUpdate(
       { _id: platform, $or: [{ status: { $ne: "running" } }, { leaseUntil: { $lte: now } }] },
-      { $set: { status: "running", runId, startedAt: now, finishedAt: null, leaseUntil: new Date(now.getTime() + LEASE_MS), error: null, result: null } },
+      { $set: { status: "running", runId, source, operation, startedAt: now, finishedAt: null, leaseUntil: new Date(now.getTime() + LEASE_MS), error: null, result: null } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
   } catch (error) {

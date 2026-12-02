@@ -6,7 +6,7 @@ const { runQuoraVerification } = require("../services/quoraVerificationRun.servi
 function startQuoraCTRCron() {
   return cron.schedule("0 23 * * *", async () => {
     try {
-      if (!(await startRun("quora", runQuoraVerification))) {
+      if (!(await startRun("quora", runQuoraVerification, { source: "scheduled" }))) {
         console.log("Quora verification already running; scheduled run skipped");
       }
     } catch (error) { console.error("Could not start scheduled Quora verification:", error.message); }

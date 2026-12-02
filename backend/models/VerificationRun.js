@@ -3,6 +3,8 @@ const schema = new mongoose.Schema({
   _id: String,
   status: { type: String, enum: ["running", "completed", "failed"], required: true },
   runId: String,
+  source: String,
+  operation: String,
   startedAt: Date,
   finishedAt: Date,
   leaseUntil: Date,

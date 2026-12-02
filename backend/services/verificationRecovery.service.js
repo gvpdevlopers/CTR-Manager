@@ -13,7 +13,7 @@ async function recoverInterruptedVerifications() {
       const work = run._id === "instagram"
         ? require("../cron/instagramCTR.cron").runInstagramCTRVerification
         : require("./quoraVerificationRun.service").runQuoraVerification;
-      await startRun(run._id, () => work({ businessDay: run.actorDate, recoveryOnly: true }), { date: run.actorDate });
+      await startRun(run._id, () => work({ businessDay: run.actorDate, recoveryOnly: true }), { date: run.actorDate, source: "recovery" });
     } catch (error) { console.error(`Could not resume ${run._id} verification:`, error.message); }
   }
 }

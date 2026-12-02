@@ -98,7 +98,7 @@ const quoraCTRCheckSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "done", "not_done", "suspicious", "unavailable"],
+      enum: ["pending", "done", "not_done", "partial", "suspicious", "unavailable"],
       default: "pending",
     },
 

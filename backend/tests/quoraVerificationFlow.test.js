@@ -8,14 +8,16 @@ const executionModel = require("../models/TaskExecution");
 const apify = require("../services/quoraApify.service");
 const servicePath = require.resolve("../services/quoraCTRVerify.service");
 
-test("a complete suspicious observation advances baseline and retains a recent question observation", async t => {
+test("a partial observation advances baseline and retains a recent question observation", async t => {
   const account = { _id: "account", profileUrl: "https://www.quora.com/profile/Test", baselineCapturedAt: new Date(), baselineFollowing: 10, baselineAnswers: 20, baselineQuestions: 5 };
   t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));
   t.mock.method(accountModel, "findById", async () => account);
   t.mock.method(executionModel, "findOne", async () => ({ employeeId: "employee" }));
   let lookups = 0;
-  t.mock.method(checkModel, "findOne", () => {
+  let previousQuery;
+  t.mock.method(checkModel, "findOne", query => {
     if (lookups++ === 0) return Promise.resolve(null);
+    previousQuery = query;
     return { sort: async () => ({ activityMeta: { questionsValidTill: new Date(Date.now() + 86400000) } }) };
   });
   let written;
@@ -24,7 +26,8 @@ test("a complete suspicious observation advances baseline and retains a recent q
   delete require.cache[servicePath];
   const { verifyQuoraCTR } = require(servicePath);
   await verifyQuoraCTR("account", "2026-11-19");
-  assert.equal(written.status, "suspicious");
+  assert.equal(written.status, "partial");
+  assert.equal(previousQuery["profileResults.profile1.url"], account.profileUrl);
   assert.ok(written.activityMeta.questionsValidTill);
   assert.equal(account.baselineFollowing, 11);
   assert.equal(account.baselineAnswers, 20);
