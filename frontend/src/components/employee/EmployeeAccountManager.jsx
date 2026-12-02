@@ -238,6 +238,7 @@ export default function EmployeeAccountManager({ platform }) {
     const matchesFilter = ((filter === "marked" || filter === "not_marked") && (loadingClaims || claimError)) ? false : filter === "all" || (filter === "not_marked" && !marked && account.status !== "not_working") || (filter === "marked" && marked) || (filter === "not_working" && account.status === "not_working") || (filter === "missing_baseline" && missingBaseline);
     return matchesSearch && matchesFilter;
   });
+  if (platform === "quora") filtered.sort((a, b) => String(a.userId ?? "").localeCompare(String(b.userId ?? ""), undefined, { numeric: true, sensitivity: "base" }));
   const counts = [["Total", accounts.length, "text-blue-600"], ["Working", accounts.filter((a) => a.status === "working").length, "text-green-600"], ["Suspicious", accounts.filter((a) => a.status === "suspicious").length, "text-yellow-600"], ["Not Working", accounts.filter((a) => a.status === "not_working").length, "text-red-600"]];
   return <div className="account-sheet-page space-y-6">
     {dialog && <AccountDialog account={dialog.account} platform={platform} mode={dialog.mode} onClose={() => setDialog(null)} onSaved={fetchAccounts} />}
