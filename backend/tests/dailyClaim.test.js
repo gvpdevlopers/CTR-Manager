@@ -35,6 +35,16 @@ test("invalid input is rejected", async () => {
   await assert.rejects(markSharedClaim({ accountId: "invalid", platform: "instagram", employeeId: "employee" }), { status: 400 });
 });
 
+test("archived or deleted Quora accounts cannot receive claims", async t => {
+  const QuoraAccount = require("../models/QuoraAccount");
+  t.mock.method(QuoraAccount, "exists", async () => true);
+  let account = { name1: "One", archivedAt: new Date() };
+  t.mock.method(QuoraAccount, "findById", () => ({ lean: async () => account }));
+  await assert.rejects(markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 1 }), { status: 409 });
+  account = { name1: "One", deletedAt: new Date() };
+  await assert.rejects(markSharedClaim({ accountId, platform: "quora", employeeId: "employee", profile: 1 }), { status: 409 });
+});
+
 test("Quora profile claims are separate and converge per profile", async t => {
   const QuoraAccount = require("../models/QuoraAccount");
   t.mock.method(QuoraAccount, "exists", async () => true);

@@ -8,6 +8,45 @@ const executionModel = require("../models/TaskExecution");
 const apify = require("../services/quoraApify.service");
 const servicePath = require.resolve("../services/quoraCTRVerify.service");
 
+test("archived and deleted Quora accounts never run verification", async t => {
+  let account = { _id: "account", archivedAt: new Date() };
+  t.mock.method(accountModel, "findById", async () => account);
+  let calls = 0;
+  t.mock.method(apify, "fetchQuoraProfileData", async () => { calls++; });
+  delete require.cache[servicePath];
+  const { verifyQuoraCTR } = require(servicePath);
+  assert.equal(await verifyQuoraCTR("account", "2026-11-19"), null);
+  account = { _id: "account", deletedAt: new Date() };
+  assert.equal(await verifyQuoraCTR("account", "2026-11-19"), null);
+  assert.equal(calls, 0);
+  delete require.cache[servicePath];
+});
+
+test("scheduled Quora verification selects only active accounts", async t => {
+  t.mock.method(executionModel, "find", () => ({ select: () => ({ lean: async () => [{ accountId: "account" }] }) }));
+  let query;
+  t.mock.method(accountModel, "find", filter => { query = filter; return { select: () => ({ lean: async () => [] }) }; });
+  const { runQuoraVerification } = require("../services/quoraVerificationRun.service");
+  await runQuoraVerification({ businessDay: "2026-11-19" });
+  assert.equal(query.archivedAt, null);
+  assert.equal(query.deletedAt, null);
+});
+
+test("an account archived while its actor runs receives no result or baseline update", async t => {
+  const account = { _id: "account", profileUrl: "https://www.quora.com/profile/One", baselineCapturedAt: new Date(), baselineFollowing: 1, baselineAnswers: 2, baselineQuestions: 3 };
+  t.mock.method(accountModel, "findById", async () => account);
+  t.mock.method(executionModel, "findOne", async query => query.taskId.endsWith("_1") ? { employeeId: "employee" } : null);
+  t.mock.method(checkModel, "findOne", async () => null);
+  let writes = 0;
+  t.mock.method(checkModel, "findOneAndUpdate", async () => { writes++; });
+  t.mock.method(accountModel, "updateOne", async () => { writes++; });
+  t.mock.method(apify, "fetchQuoraProfileData", async () => { account.archivedAt = new Date(); return { success: true, following: 2, answers: 3, questions: 4 }; });
+  delete require.cache[servicePath];
+  assert.equal(await require(servicePath).verifyQuoraCTR("account", "2026-11-19"), null);
+  assert.equal(writes, 0);
+  delete require.cache[servicePath];
+});
+
 test("a partial observation advances baseline and retains a recent question observation", async t => {
   const account = { _id: "account", profileUrl: "https://www.quora.com/profile/Test", baselineCapturedAt: new Date(), baselineFollowing: 10, baselineAnswers: 20, baselineQuestions: 5 };
   t.mock.method(accountModel, "updateOne", async () => ({ modifiedCount: 1 }));

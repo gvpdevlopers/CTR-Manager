@@ -30,6 +30,7 @@ import AdminKeywords from "./pages/admin/AdminKeywords";
 import InstagramCTR from "./pages/admin/InstagramCTR";
 import RedditCTR from "./pages/admin/RedditCTR";
 import QuoraCTR from "./pages/admin/QuoraCTR";
+import QuoraArchive from "./pages/QuoraArchive";
 import BhwCTR from "./pages/admin/BhwCTR";
 
 function App() {
@@ -59,6 +60,7 @@ function App() {
             <Route path="instagram" element={<AdminInstagramAccounts />} />
             <Route path="reddit" element={<AdminRedditAccounts />} />
             <Route path="quora" element={<AdminQuoraAccounts />} />
+            <Route path="quora-archive" element={<QuoraArchive />} />
             <Route path="bhw" element={BHW_ENABLED ? <AdminBhwAccounts /> : <Navigate to="/admin" replace />} />
             <Route path="tasks" element={<AdminDailyTasks />} />
             <Route path="keywords" element={<AdminKeywords />} />
@@ -80,6 +82,7 @@ function App() {
             <Route path="instagram" element={<InstagramAccounts />} />
             <Route path="reddit" element={<RedditAccounts />} />
             <Route path="quora" element={<QuoraAccounts />} />
+            <Route path="quora-archive" element={<QuoraArchive />} />
             <Route path="bhw" element={BHW_ENABLED ? <BhwAccounts /> : <Navigate to="/employee" replace />} />
             <Route path="tasks" element={<DailyTasks />} />
             <Route path="keywords" element={<Keywords />} />

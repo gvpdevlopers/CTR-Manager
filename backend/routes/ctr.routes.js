@@ -4,9 +4,19 @@ const TaskExecution = require("../models/TaskExecution");
 const { protect } = require("../middlewares/authMiddleware");
 const BHWCTRCheck = require("../models/BhwCTRCheck");
 const { markSharedClaim } = require("../services/dailyClaim.service");
+const { undoSharedClaim } = require("../services/undoSharedClaim.service");
 
 
 const router = express.Router();
+
+router.post("/undo-done", protect, async (req, res) => {
+  try {
+    const result = await undoSharedClaim(req.body || {});
+    return res.status(result.status).json({ message: result.message });
+  } catch (error) {
+    return res.status(503).json({ message: "Unable to safely undo the mark. Check verification status and try again." });
+  }
+});
 
 /* =========================
    MARK CTR DONE (EMPLOYEE)

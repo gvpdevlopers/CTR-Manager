@@ -42,3 +42,15 @@ test("an uncertain actor start is not repeated automatically", async t => {
   await assert.rejects(startRun("instagram", () => {}), /unknown outcome/);
   assert.match((await getRun("instagram")).error, /unknown outcome/);
 });
+
+test("account management cannot overwrite an interrupted verification checkpoint", async t => {
+  t.mock.method(VerificationRun, "findById", () => ({ lean: async () => ({ status: "failed", actorOperation: "verification", actorRunId: "saved-run", actorStatus: "SUCCEEDED" }) }));
+  const write = t.mock.method(VerificationRun, "findOneAndUpdate", async () => { throw new Error("must not write"); });
+  await assert.rejects(startRun("quora", () => {}, { operation: "archive" }), /recovered before managing accounts/);
+  assert.equal(write.mock.callCount(), 0);
+});
+
+test("claim undo cannot overwrite an interrupted verification checkpoint", async t => {
+  t.mock.method(VerificationRun, "findById", () => ({ lean: async () => ({ status: "failed", actorOperation: "verification", actorRunId: "saved-run", actorStatus: "SUCCEEDED" }) }));
+  await assert.rejects(startRun("quora", () => {}, { operation: "claim_undo" }), /recovered before managing accounts/);
+});

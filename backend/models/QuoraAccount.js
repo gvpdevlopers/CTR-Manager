@@ -18,6 +18,13 @@ const quoraAccountSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Archive and deletion preserve the record and its historical references.
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    archiveReason: { type: String, default: "" },
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+
     // First User
     name1: { type: String, required: true },
     email1: { type: String, required: true },

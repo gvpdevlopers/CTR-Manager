@@ -7,6 +7,9 @@ async function recoverInterruptedVerifications() {
   const interrupted = await VerificationRun.find({
     _id: { $in: ["instagram", "quora"] }, status: "running", leaseUntil: { $lte: new Date() },
     actorRunId: { $ne: null }, actorTarget: { $ne: null }, actorDate: { $ne: null }, actorOperation: "verification",
+    // A later account-management operation can retain older actor metadata.
+    // Never mistake its expired lease for an interrupted verification.
+    $or: [{ operation: "verification" }, { operation: { $exists: false } }, { operation: null }],
   }).lean();
   for (const run of interrupted) {
     try {

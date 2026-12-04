@@ -10,15 +10,18 @@ function response() {
 }
 
 test("Quora saves the requested status, including suspicious", async (t) => {
-  const account = { status: "working", async save() {} };
-  t.mock.method(QuoraAccount, "findById", async () => account);
+  t.mock.method(QuoraAccount, "findOneAndUpdate", async (query, update) => {
+    assert.equal(query.archivedAt, null);
+    assert.equal(query.deletedAt, null);
+    return { status: update.$set.status };
+  });
   const res = response();
   await quora.toggleQuoraStatus({ params: { id: "account" }, body: { status: "suspicious" } }, res);
   assert.equal(res.body.status, "suspicious");
 });
 
 test("Quora rejects invalid status and missing accounts", async (t) => {
-  t.mock.method(QuoraAccount, "findById", async () => null);
+  t.mock.method(QuoraAccount, "findOneAndUpdate", async () => null);
   const invalid = response();
   await quora.toggleQuoraStatus({ params: { id: "account" }, body: { status: "invalid" } }, invalid);
   assert.equal(invalid.code, 400);

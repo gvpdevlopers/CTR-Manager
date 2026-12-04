@@ -18,7 +18,7 @@ test("employee Reddit updates only edit account fields", async t => {
 
 test("employee Quora updates cannot alter baseline fields directly", async t => {
   let update;
-  t.mock.method(QuoraAccount, "findByIdAndUpdate", async (_id, data) => { update = data; return { userId: "101" }; });
+  t.mock.method(QuoraAccount, "findOneAndUpdate", async (_id, data) => { update = data; return { userId: "101" }; });
   const res = response();
   await quora.updateQuoraAccount({ params: { id: "id" }, user: { role: "employee" }, body: { name1: "alice", baselineAnswers: 999, verificationEnabled: false } }, res);
   assert.equal(res.code, 200);

@@ -1,5 +1,8 @@
 const QuoraAccount = require("../models/QuoraAccount");
 const { parse } = require("json2csv");
+const mongoose = require("mongoose");
+const verificationRunService = require("../services/verificationRun.service");
+const activeAccount = { archivedAt: null, deletedAt: null };
 
 // ✅ EMPLOYEE / ADMIN — CREATE SINGLE
 function normalizeQuoraProfileUrl(value) {
@@ -25,23 +28,13 @@ exports.createQuoraAccount = async (req, res) => {
     const profileUrl2 = req.body.profileUrl2 ? normalizeQuoraProfileUrl(req.body.profileUrl2) : null;
     if (req.body.profileUrl2 && !profileUrl2) return res.status(400).json({ message: "Enter a valid second HTTPS Quora profile URL." });
 
-    if (await QuoraAccount.exists({ userId })) return res.status(409).json({ message: "This user ID already has a Quora account. Refresh the account list to edit it." });
-
-    const account = await QuoraAccount.create({
-      ownerEmployeeId: req.user._id,
-      userId,
-      name1,
-      email1,
-      password1,
-      name2,
-      email2,
-      password2,
-      username: name1,
-      profileUrl,
-      profileUrl2,
-    });
-
-    res.status(201).json(account);
+    const locked = await verificationRunService.runWithLock("quora", async () => {
+      if (await QuoraAccount.exists({ userId, ...activeAccount })) return null;
+      return QuoraAccount.create({ ownerEmployeeId: req.user._id, userId, name1, email1, password1, name2, email2, password2, username: name1, profileUrl, profileUrl2 });
+    }, { operation: "archive", source: "manual" });
+    if (!locked.started) return res.status(409).json({ message: "Quora verification or another account operation is running. Please try again when it finishes." });
+    if (!locked.result) return res.status(409).json({ message: "This user ID already has a Quora account. Refresh the account list to edit it." });
+    res.status(201).json(locked.result);
   } catch (error) {
     res.status(500).json({ message: "Failed to create Quora account" });
   }
@@ -77,7 +70,7 @@ exports.getAllQuoraAccounts = async (req, res) => {
 // ✅ ADMIN — GET ALL
 exports.getAllQuoraAccounts = async (req, res) => {
   try {
-    const accounts = await QuoraAccount.find().populate(
+    const accounts = await QuoraAccount.find(activeAccount).populate(
       "ownerEmployeeId",
       "fullName username"
     );
@@ -88,11 +81,59 @@ exports.getAllQuoraAccounts = async (req, res) => {
   }
 };
 
+// Reference view deliberately includes both current and archived accounts.
+exports.getQuoraArchive = async (req, res) => {
+  try {
+    const accounts = await QuoraAccount.find({ deletedAt: null }).populate("ownerEmployeeId", "fullName username");
+    res.json(accounts);
+  } catch {
+    res.status(500).json({ message: "Could not load Quora archive." });
+  }
+};
+
+exports.bulkQuoraAccounts = async (req, res) => {
+  const { action, ids, reason } = req.body || {};
+  if (!["archive", "restore", "delete"].includes(action) || !Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some(id => typeof id !== "string" || !mongoose.isValidObjectId(id)) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ message: "Choose an action and between 1 and 500 distinct valid accounts." });
+  }
+  if (reason != null && (typeof reason !== "string" || reason.length > 500)) return res.status(400).json({ message: "Archive reason must be at most 500 characters." });
+  try {
+    const locked = await verificationRunService.runWithLock("quora", async () => {
+      const selected = await QuoraAccount.find({ _id: { $in: ids }, deletedAt: null }).select("_id userId archivedAt").lean();
+      if (selected.length !== ids.length) return { code: 409, body: { message: "Some selected accounts no longer exist. Refresh and try again." } };
+      if (action === "archive" && selected.some(account => account.archivedAt)) return { code: 409, body: { message: "Some selected accounts are already archived. Refresh and try again." } };
+      if (action === "restore" && selected.some(account => !account.archivedAt)) return { code: 409, body: { message: "Only archived accounts can be restored." } };
+      if (action === "restore") {
+        const userIds = selected.map(account => account.userId);
+        if (new Set(userIds).size !== userIds.length || await QuoraAccount.exists({ userId: { $in: userIds }, ...activeAccount })) {
+          return { code: 409, body: { message: "An active account already uses one of these user IDs, or multiple selected accounts share one. Resolve the conflict before restoring." } };
+        }
+      }
+      const now = new Date();
+      const updates = action === "archive" ? { archivedAt: now, archivedBy: req.user._id, archiveReason: (reason || "").trim() } : action === "restore" ? { archivedAt: null, archivedBy: null, archiveReason: "" } : { deletedAt: now, deletedBy: req.user._id };
+      const state = action === "archive" ? { archivedAt: null } : action === "restore" ? { archivedAt: { $ne: null } } : {};
+      const result = await QuoraAccount.updateMany({ _id: { $in: ids }, deletedAt: null, ...state }, { $set: updates });
+      if (result.modifiedCount !== ids.length) return { code: 409, body: { message: "Some accounts changed during the operation. Refresh to review the current state.", modifiedCount: result.modifiedCount } };
+      return { code: 200, body: { message: action === "delete" ? "Accounts removed from view; their history is retained." : `Accounts ${action === "archive" ? "archived" : "restored"}.`, modifiedCount: result.modifiedCount } };
+    }, { operation: "archive", source: "manual" });
+    if (!locked.started) return res.status(409).json({ message: "Quora verification or another account operation is running. Please try again when it finishes." });
+    return res.status(locked.result.code).json(locked.result.body);
+  } catch (error) {
+    console.error("Quora archive operation failed:", error.message);
+    return res.status(503).json({ message: "Could not safely update accounts. Check the Quora verification run and try again." });
+  }
+};
+
 // ✅ EMPLOYEE / ADMIN — INLINE UPDATE
 exports.updateQuoraAccount = async (req, res) => {
   try {
     const fields = ["userId", "name1", "email1", "password1", "name2", "email2", "password2", "profileUrl", "profileUrl2", "status", "profileStatus1", "profileStatus2", "resetBaseline"];
     const updates = req.user?.role === "employee" ? Object.fromEntries(Object.entries(req.body).filter(([key]) => fields.includes(key))) : { ...req.body };
+    for (const key of ["archivedAt", "archivedBy", "archiveReason", "deletedAt", "deletedBy"]) delete updates[key];
+    if (updates.userId !== undefined) {
+      updates.userId = String(updates.userId).trim();
+      if (!updates.userId) return res.status(400).json({ message: "User ID is required." });
+    }
     const resetBaseline = updates.resetBaseline === true;
     delete updates.resetBaseline;
     if (updates.profileUrl !== undefined) {
@@ -122,11 +163,18 @@ exports.updateQuoraAccount = async (req, res) => {
       if (account.profileUrl2 !== normalized && resetBaseline) Object.assign(updates, { baseline2Following: null, baseline2Answers: null, baseline2Questions: null, baseline2CapturedAt: null });
       updates.profileUrl2 = normalized;
     }
-    const updated = await QuoraAccount.findByIdAndUpdate(
-      req.params.id,
-      updates,
-      { new: true, runValidators: true }
-    );
+    let updated;
+    if (updates.userId !== undefined) {
+      const locked = await verificationRunService.runWithLock("quora", async () => {
+        if (await QuoraAccount.exists({ userId: updates.userId, _id: { $ne: req.params.id }, ...activeAccount })) return { conflict: true };
+        return { account: await QuoraAccount.findOneAndUpdate({ _id: req.params.id, ...activeAccount }, updates, { new: true, runValidators: true }) };
+      }, { operation: "archive", source: "manual" });
+      if (!locked.started) return res.status(409).json({ message: "Quora verification or another account operation is running. Please try again when it finishes." });
+      if (locked.result.conflict) return res.status(409).json({ message: "This user ID already has an active Quora account." });
+      updated = locked.result.account;
+    } else {
+      updated = await QuoraAccount.findOneAndUpdate({ _id: req.params.id, ...activeAccount }, updates, { new: true, runValidators: true });
+    }
 
     if (!updated) return res.status(404).json({ message: "Account not found" });
     res.json(updated);
@@ -142,10 +190,8 @@ exports.toggleQuoraStatus = async (req, res) => {
     if (!["working", "suspicious", "not_working"].includes(status)) {
       return res.status(400).json({ message: "Invalid account status" });
     }
-    const acc = await QuoraAccount.findById(req.params.id);
-    if (!acc) return res.status(404).json({ message: "Account not found" });
-    acc.status = status;
-    await acc.save();
+    const acc = await QuoraAccount.findOneAndUpdate({ _id: req.params.id, ...activeAccount }, { $set: { status } }, { new: true });
+    if (!acc) return res.status(404).json({ message: "Active account not found" });
 
     res.json(acc);
   } catch {
@@ -155,18 +201,14 @@ exports.toggleQuoraStatus = async (req, res) => {
 
 // ✅ DELETE
 exports.deleteQuoraAccount = async (req, res) => {
-  try {
-    await QuoraAccount.findByIdAndDelete(req.params.id);
-    res.json({ message: "Deleted" });
-  } catch {
-    res.status(500).json({ message: "Delete failed" });
-  }
+  req.body = { action: "delete", ids: [req.params.id] };
+  return exports.bulkQuoraAccounts(req, res);
 };
 
 // ✅ ADMIN — CSV EXPORT
 exports.exportQuoraCSV = async (req, res) => {
   try {
-    const accounts = await QuoraAccount.find().populate(
+    const accounts = await QuoraAccount.find(activeAccount).populate(
       "ownerEmployeeId",
       "fullName"
     );

@@ -23,6 +23,11 @@ async function startRun(platform, work, { operation = "verification", date = nul
   const now = new Date();
   const runId = randomUUID();
   const previous = await VerificationRun.findById(platform).lean();
+  // Account management must not overwrite an interrupted verification's
+  // actor checkpoint before the verification recovery can consume it.
+  if (["archive", "claim_undo"].includes(operation) && previous?.actorOperation === "verification" && previous.actorRunId && ["running", "failed"].includes(previous.status) && !["FAILED", "ABORTED", "TIMED-OUT"].includes(previous.actorStatus)) {
+    throw new Error("A previous verification must be recovered before managing accounts");
+  }
   // A request may have reached Apify even if the backend died before receiving
   // its run ID. Fail closed instead of creating a possible duplicate actor.
   if (previous?.actorStatus === "STARTING" && !previous.actorRunId && (previous.status !== "running" || previous.leaseUntil <= now)) {

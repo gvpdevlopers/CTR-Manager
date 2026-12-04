@@ -18,7 +18,7 @@ async function advanceBaseline(account, config, result) {
   const after = [actual?.followingAfter, actual?.answersAfter, actual?.questionsAfter];
   if (!result?.metadata?.verifiedAt || !before.every(Number.isFinite) || !after.every(Number.isFinite)) return;
   const updated = await QuoraAccount.updateOne(
-    { _id: account._id, [config.url]: result.url, [config.following]: before[0], [config.answers]: before[1], [config.questions]: before[2], [config.captured]: account[config.captured] },
+    { _id: account._id, archivedAt: null, deletedAt: null, [config.url]: result.url, [config.following]: before[0], [config.answers]: before[1], [config.questions]: before[2], [config.captured]: account[config.captured] },
     { $set: { [config.following]: after[0], [config.answers]: after[1], [config.questions]: after[2], [config.captured]: result.metadata.verifiedAt, lastCheckedAt: result.metadata.verifiedAt } }
   );
   if (updated?.modifiedCount) Object.assign(account, { [config.following]: after[0], [config.answers]: after[1], [config.questions]: after[2], [config.captured]: result.metadata.verifiedAt });
@@ -36,7 +36,7 @@ function overallStatus(results) {
 async function verifyQuoraCTR(quoraAccountId, date) {
   const account = await QuoraAccount.findById(quoraAccountId);
   if (!account) throw new Error("QuoraAccount not found");
-  if (account.verificationEnabled === false) return null;
+  if (account.archivedAt || account.deletedAt || account.verificationEnabled === false) return null;
   const { start, end } = claimDateRange(date);
   const claims = {};
   for (const number of [1, 2]) claims[`profile${number}`] = await TaskExecution.findOne({ accountId: account._id, platform: "quora", taskId: `daily_ctr_quora_profile_${number}`, taskDate: { $gte: start, $lt: end } });
@@ -53,6 +53,10 @@ async function verifyQuoraCTR(quoraAccountId, date) {
   const results = check?.claimMode === "profile" || legacyClaim ? { ...(check?.profileResults || {}) } : {};
   if (legacyClaim && !results.profile1 && check?.metadata?.verifiedAt && ["done", "partial", "suspicious", "not_done"].includes(check.status)) results.profile1 = { url: account.profileUrl, status: check.status, actual: check.actual, activityMeta: check.activityMeta, metadata: check.metadata };
   for (const config of selected) {
+    // Bulk archive uses the same verification lease; recheck for lease expiry
+    // or changes made outside that path before starting the next actor.
+    const current = await QuoraAccount.findById(account._id);
+    if (!current || current.archivedAt || current.deletedAt || current[config.url] !== account[config.url]) return null;
     let result = results[config.key];
     if (result?.url !== account[config.url]) result = null;
     if (result && !shouldVerify(result)) { await advanceBaseline(account, config, result); results[config.key] = result; continue; }
@@ -64,6 +68,8 @@ async function verifyQuoraCTR(quoraAccountId, date) {
       result = { url: account[config.url], status: "unavailable", metadata: { error: "A newer baseline exists; review the interrupted result manually", attemptedAt: new Date() } };
     } else {
       const observation = await fetchQuoraProfileData(account[config.url]);
+      const latest = await QuoraAccount.findById(account._id);
+      if (!latest || latest.archivedAt || latest.deletedAt || latest[config.url] !== account[config.url]) return null;
       const values = [observation.following, observation.answers, observation.questions];
       if (!observation.success || !values.every(Number.isFinite) || (values.every(value => value === 0) && baseline.some(value => value > 0))) {
         result = { url: account[config.url], status: "unavailable", metadata: { error: observation.error || "Scraper returned incomplete or zeroed metrics", apifyRunId: observation.runId, attemptedAt: new Date() } };

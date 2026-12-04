@@ -318,6 +318,20 @@
 @media (max-width:767px) { .account-sheet-page .employee-sheet-toolbar { align-items:center; } }
 
 .employee-filter-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12px; }
+.quora-bulk-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); font-size:13px; }
+.quora-bulk-bar small { color:var(--muted); }
+.quora-bulk-buttons { flex-wrap:wrap; }
+.quora-bulk-buttons button:disabled { opacity:.45; cursor:not-allowed; }
+.quora-archive-reason { display:block; margin-top:14px; font-size:13px; font-weight:600; }
+.quora-archive-reason input { display:block; width:100%; margin-top:6px; padding:9px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
+.quora-archive-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.quora-archive-heading p { margin-top:6px; color:var(--muted); font-size:13px; }
+.quora-archive-filters { display:flex; flex-wrap:wrap; align-items:center; gap:12px; color:var(--muted); font-size:12px; }
+.quora-archive-filters > input { min-height:42px; width:min(100%, 400px); padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
+.quora-archive-state { display:inline-block; border-radius:999px; padding:4px 9px; font-size:12px; font-weight:600; }
+.quora-archive-state.is-active { color:#16704d; background:#d6f5e8; }
+.quora-archive-state.is-archived { color:#755811; background:#fdf0c7; }
+@media(max-width:600px) { .quora-archive-heading { flex-wrap:wrap; } .quora-bulk-bar { align-items:flex-start; } }
 .employee-claim-cell { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:125px; }
 .employee-claim-cell small { color:var(--muted); font-size:11px; line-height:1.35; }
 .app-content .employee-claim-button { padding:8px 12px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-size:12px; font-weight:700; white-space:nowrap; }

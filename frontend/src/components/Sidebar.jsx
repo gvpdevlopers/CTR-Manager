@@ -2,7 +2,7 @@ import { isVisiblePlatform, REDDIT_CTR_ENABLED } from "../config/platforms";
 import BrandLogo from "./BrandLogo";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { LayoutDashboard, Users, UserPlus, ListChecks, Tags, Database, CircleGauge, ChevronDown, Instagram, X } from "lucide-react";
+import { LayoutDashboard, Users, UserPlus, ListChecks, Tags, Database, CircleGauge, ChevronDown, Instagram, Archive, X } from "lucide-react";
 
 const platforms = [ ["instagram", "Instagram"], ["reddit", "Reddit"], ["quora", "Quora"], ["bhw", "BlackHatWorld"] ];
 
@@ -38,6 +38,7 @@ export default function Sidebar({ isOpen, setIsOpen }) {
       <details className="nav-section" open>
         <summary className="nav-label nav-section-toggle"><Database size={14}/> PLATFORM ACCOUNTS <ChevronDown className="nav-section-chevron" size={15}/></summary>
         {platforms.filter(([key]) => isVisiblePlatform(key)).map(([key,name]) => platformLink(key, name))}
+        {link(`${root}/quora-archive`, "Quora archive", <Archive size={17} />)}
       </details>
       <div className="nav-label">MANAGEMENT</div>
       {link(`${root}/tasks`, "Daily tasks", <ListChecks size={18}/>)}

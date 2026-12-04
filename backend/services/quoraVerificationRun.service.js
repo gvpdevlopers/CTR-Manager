@@ -9,7 +9,7 @@ async function runQuoraVerification({ businessDay = null, recoveryOnly = false }
   const { start, end } = claimDateRange(today);
   const claims = await TaskExecution.find({ platform: "quora", taskId: { $in: ["daily_ctr", "daily_ctr_quora_profile_1", "daily_ctr_quora_profile_2"] }, taskDate: { $gte: start, $lt: end } }).select("accountId").lean();
   const ids = [...new Set(claims.map(claim => String(claim.accountId)))];
-  const accounts = await QuoraAccount.find({ _id: { $in: ids }, verificationEnabled: { $ne: false } }).select("_id profileUrl profileUrl2").lean();
+  const accounts = await QuoraAccount.find({ _id: { $in: ids }, archivedAt: null, deletedAt: null, verificationEnabled: { $ne: false } }).select("_id profileUrl profileUrl2").lean();
   const recoveryTarget = getRecoveryTarget();
   if (recoveryTarget) accounts.sort((a, b) => Number([b.profileUrl, b.profileUrl2].includes(recoveryTarget)) - Number([a.profileUrl, a.profileUrl2].includes(recoveryTarget)));
   let failed = 0;

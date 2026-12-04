@@ -56,7 +56,7 @@ export default function QuoraCTR() {
   const counts = useMemo(() => { const result = { total: filtered.length }; for (const row of filtered) result[row.status] = (result[row.status] || 0) + 1; return result; }, [filtered]);
   const runBusy = starting || ["running", "loading"].includes(run.status) || !!runError;
   const current = date === today;
-  const operation = run.operation === "baseline" ? "Baseline capture" : "Verification";
+  const operation = run.operation === "baseline" ? "Baseline capture" : run.operation === "archive" ? "Account management" : run.operation === "claim_undo" ? "Claim undo" : "Verification";
   const runText = run.status === "running" ? `${operation} is running` : run.status === "completed" ? `Last ${operation.toLowerCase()} completed` : run.status === "failed" ? `Last ${operation.toLowerCase()} failed` : run.status === "loading" ? "Checking run status" : "No run recorded yet";
   return <div className="quora-monitor">
     {confirming && <VerifyDialog busy={starting} onClose={() => setConfirming(false)} onConfirm={async () => { await start(); setConfirming(false); }} />}

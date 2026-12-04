@@ -66,6 +66,8 @@ exports.adminResetExecution = async (req, res) => {
       return res.status(404).json({ message: "Execution not found" });
     }
 
+    if (["instagram", "quora"].includes(execution.platform)) return res.status(409).json({ message: "Use the shared claim undo action before verification." });
+
     await execution.deleteOne();
 
     res.json({ message: "CTR reset successfully" });
@@ -82,6 +84,8 @@ exports.adminResetExecution = async (req, res) => {
     if (!execution) {
       return res.status(404).json({ message: "Execution not found" });
     }
+
+    if (["instagram", "quora"].includes(execution.platform)) return res.status(409).json({ message: "Use the shared claim undo action before verification." });
 
     await execution.deleteOne();
 

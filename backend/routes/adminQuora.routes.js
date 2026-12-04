@@ -33,6 +33,7 @@ router.post(
       if (!account) {
         return res.status(404).json({ message: "Quora account not found" });
       }
+      if (account.archivedAt || account.deletedAt) return res.status(409).json({ message: "Restore the account before capturing a baseline." });
 
       if (!account[fields.url]) {
         return res
@@ -62,7 +63,7 @@ router.post(
       ====================== */
       const locked = await runWithLock("quora", async () => {
         const current = await QuoraAccount.findById(id);
-        if (!current || !current[fields.url]) throw new Error("Quora account or profile no longer exists");
+        if (!current || current.archivedAt || current.deletedAt || !current[fields.url]) throw new Error("Quora account or profile is no longer active");
         if (current[fields.captured] && force !== "true") {
           return { success: true, message: "Baseline already exists" };
         }
@@ -84,7 +85,7 @@ router.post(
       ====================== */
         const capturedAt = new Date();
         const updated = await QuoraAccount.findOneAndUpdate(
-          { _id: id, [fields.url]: profileUrl, ...(force !== "true" ? { [fields.captured]: null } : { [fields.captured]: current[fields.captured] }) },
+          { _id: id, archivedAt: null, deletedAt: null, [fields.url]: profileUrl, ...(force !== "true" ? { [fields.captured]: null } : { [fields.captured]: current[fields.captured] }) },
           { $set: { [fields.following]: following, [fields.answers]: answers, [fields.questions]: questions, [fields.captured]: capturedAt } },
           { new: true }
         );

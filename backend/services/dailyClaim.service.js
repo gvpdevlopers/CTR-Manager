@@ -25,6 +25,7 @@ async function markSharedClaim({ accountId, platform, employeeId, profile }) {
     const account = await QuoraAccount.findById(accountId).lean();
     const number = Number(profile);
     if (!account || (number === 2 && !account.name2 && !account.email2 && !account.profileUrl2)) { const error = new Error("Quora profile not found"); error.status = 404; throw error; }
+    if (account.archivedAt || account.deletedAt) { const error = new Error("This account is archived or deleted"); error.status = 409; throw error; }
     if ((account[`profileStatus${number}`] || account.status) === "not_working") { const error = new Error("This profile is not working"); error.status = 409; throw error; }
   }
   const taskId = platform === "quora" ? `daily_ctr_quora_profile_${Number(profile)}` : "daily_ctr";

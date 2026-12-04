@@ -9,12 +9,16 @@ const {
   toggleQuoraStatus,
   deleteQuoraAccount,
   exportQuoraCSV,
+  getQuoraArchive,
+  bulkQuoraAccounts,
 } = require("../controllers/quoraAccountController");
 
 const { protect, isAdmin } = require("../middlewares/authMiddleware");
 
 // ADMIN ONLY (STATIC FIRST)
 router.get("/export/csv", protect, exportQuoraCSV);
+router.get("/archive", protect, getQuoraArchive);
+router.post("/bulk", protect, bulkQuoraAccounts);
 
 // GLOBAL (ADMIN + EMPLOYEE)
 router.get("/", protect, getAllQuoraAccounts);

@@ -21,7 +21,7 @@ test("does not replace a profile associated with a captured baseline", async (t)
 test("changing a profile with confirmation clears the old baseline", async (t) => {
   t.mock.method(QuoraAccount, "findById", async () => ({ profileUrl: "https://www.quora.com/profile/Original", baselineCapturedAt: new Date() }));
   let saved;
-  t.mock.method(QuoraAccount, "findByIdAndUpdate", async (id, update) => { saved = update; return update; });
+  t.mock.method(QuoraAccount, "findOneAndUpdate", async (id, update) => { saved = update; return update; });
   const res = response();
   await controller.updateQuoraAccount({ params: { id: "account" }, body: { profileUrl: "https://www.quora.com/profile/Other", resetBaseline: true } }, res);
   assert.equal(res.code, 200);
