@@ -5,6 +5,7 @@ import StatusSelect from "../StatusSelect";
 import { validateAccount } from "../../utils/accountValidation";
 import { REDDIT_CTR_ENABLED } from "../../config/platforms";
 import QuoraBulkActions from "../QuoraBulkActions";
+import { countQuoraProfiles, getQuoraProfiles, hasUnmarkedWorkingQuoraProfile } from "../../utils/quoraProfiles";
 
 const DETAILS = {
   instagram: { name: "Instagram", fields: [["userId", "User ID"], ["name", "Name"], ["username", "Username"], ["password", "Password"], ["link", "Profile link"]] },
@@ -264,7 +265,9 @@ export default function EmployeeAccountManager({ platform }) {
     const matchesSearch = config.fields.some(([key]) => !key.toLowerCase().includes("password") && String(account[key] || "").toLowerCase().includes(search.toLowerCase()));
     const marked = platform === "quora" ? Boolean(claims[`${account._id}:legacy`]) || (Boolean(claims[`${account._id}:1`]) && (!(account.name2 || account.email2 || account.profileUrl2) || Boolean(claims[`${account._id}:2`]))) : Boolean(claims[account._id]);
     const missingBaseline = platform === "quora" && (!account.profileUrl || !account.baselineCapturedAt || [account.baselineFollowing, account.baselineAnswers, account.baselineQuestions].some(value => value == null) || (account.profileUrl2 && (!account.baseline2CapturedAt || [account.baseline2Following, account.baseline2Answers, account.baseline2Questions].some(value => value == null))));
-    const matchesFilter = ((filter === "marked" || filter === "not_marked") && (loadingClaims || claimError)) ? false : filter === "all" || (filter === "not_marked" && !marked && account.status !== "not_working") || (filter === "marked" && marked) || (filter === "not_working" && account.status === "not_working") || (filter === "missing_baseline" && missingBaseline);
+    const hasNotWorking = platform === "quora" ? getQuoraProfiles(account).some(profile => profile.status === "not_working") : account.status === "not_working";
+    const hasUnmarkedWorkingProfile = platform === "quora" ? hasUnmarkedWorkingQuoraProfile(account, claims) : !marked && account.status !== "not_working";
+    const matchesFilter = ((filter === "marked" || filter === "not_marked") && (loadingClaims || claimError)) ? false : filter === "all" || (filter === "not_marked" && hasUnmarkedWorkingProfile) || (filter === "marked" && marked) || (filter === "not_working" && hasNotWorking) || (filter === "missing_baseline" && missingBaseline);
     return matchesSearch && matchesFilter;
   });
   if (platform === "quora") filtered.sort((a, b) => String(a.userId ?? "").localeCompare(String(b.userId ?? ""), undefined, { numeric: true, sensitivity: "base" }));
@@ -279,7 +282,8 @@ export default function EmployeeAccountManager({ platform }) {
       quoraRows = [...filtered, ...gaps].sort((a, b) => String(a.userId ?? "").localeCompare(String(b.userId ?? ""), undefined, { numeric: true, sensitivity: "base" }));
     }
   }
-  const counts = [["Total", accounts.length, "text-blue-600"], ["Working", accounts.filter((a) => a.status === "working").length, "text-green-600"], ["Suspicious", accounts.filter((a) => a.status === "suspicious").length, "text-yellow-600"], ["Not Working", accounts.filter((a) => a.status === "not_working").length, "text-red-600"]];
+  const profileCounts = platform === "quora" ? countQuoraProfiles(accounts) : null;
+  const counts = [["Total", profileCounts?.total ?? accounts.length, "text-blue-600"], ["Working", profileCounts?.working ?? accounts.filter((a) => a.status === "working").length, "text-green-600"], ["Suspicious", profileCounts?.suspicious ?? accounts.filter((a) => a.status === "suspicious").length, "text-yellow-600"], ["Not Working", profileCounts?.not_working ?? accounts.filter((a) => a.status === "not_working").length, "text-red-600"]];
   const selectedAccounts = accounts.filter(account => selectedIds.includes(account._id));
   const allVisibleSelected = filtered.length > 0 && filtered.every(account => selectedIds.includes(account._id));
   const toggleSelected = (id, checked) => setSelectedIds(old => checked ? [...new Set([...old, id])] : old.filter(item => item !== id));
@@ -291,7 +295,7 @@ export default function EmployeeAccountManager({ platform }) {
     {claimError && <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-950 dark:text-red-200">{claimError} <button type="button" onClick={fetchClaims} className="ml-2 underline">Retry</button></div>}
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">{counts.map(([label, count, color]) => <div key={label} className={color}>{label}: {loading ? "..." : error ? "-" : count}</div>)}</div>
     <input aria-label={`Search ${config.name} accounts`} placeholder="Search by user ID, name or username..." value={search} onChange={(e) => setSearch(e.target.value)} className="p-2 rounded border w-full md:w-1/2 bg-white text-gray-900 border-gray-300 dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700" />
-    <div className="employee-filter-row"><StatusSelect aria-label="Filter accounts" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All accounts</option>{claimsEnabled && <option value="not_marked" disabled={loadingClaims || !!claimError}>Not marked today</option>}{claimsEnabled && <option value="marked" disabled={loadingClaims || !!claimError}>Marked today</option>}<option value="not_working">Not working</option>{platform === "quora" && <option value="missing_baseline">Missing baseline</option>}</StatusSelect><span>{(loadingClaims || claimError) && (filter === "marked" || filter === "not_marked") ? "Claim data unavailable" : `${filtered.length} of ${accounts.length} accounts`}</span></div>
+    <div className="employee-filter-row"><StatusSelect aria-label="Filter accounts" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All accounts</option>{claimsEnabled && <option value="not_marked" disabled={loadingClaims || !!claimError}>Not marked today</option>}{claimsEnabled && <option value="marked" disabled={loadingClaims || !!claimError}>Marked today</option>}<option value="not_working">{platform === "quora" ? "Has a not working account" : "Not working"}</option>{platform === "quora" && <option value="missing_baseline">Missing baseline</option>}</StatusSelect><span>{(loadingClaims || claimError) && (filter === "marked" || filter === "not_marked") ? "Claim data unavailable" : platform === "quora" ? `${filtered.length} of ${accounts.length} User IDs` : `${filtered.length} of ${accounts.length} accounts`}</span></div>
     {platform === "quora" && <QuoraBulkActions selected={selectedAccounts} onClear={() => setSelectedIds([])} onCompleted={fetchAccounts} />}
     {wideSheet && <div className="employee-sheet-toolbar"><div className="employee-sheet-scroll-actions" style={{ marginLeft: "auto" }}><button type="button" aria-label="Scroll table left" onClick={() => sheetRef.current?.scrollBy({ left: -320, behavior: "smooth" })}><ChevronLeft size={17} /></button><button type="button" aria-label="Scroll table right" onClick={() => sheetRef.current?.scrollBy({ left: 320, behavior: "smooth" })}><ChevronRight size={17} /></button></div></div>}
     {wideSheet && <div className="employee-sheet-sticky"><div ref={stickyHeaderRef} className="employee-sheet-sticky-content" aria-hidden="true" /></div>}
